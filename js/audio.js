@@ -185,6 +185,72 @@ export class Sound {
     lp.connect(g); g.connect(this.fx);
   }
 
+  // ---------- noise makers ----------
+  clatter(vol = 0.7, dest = this.fx) {
+    // bottles rolling and clinking
+    for (let i = 0; i < 10; i++) {
+      const t = this.now + rnd(0, 0.9) * (i / 10 + 0.1);
+      const o = this._osc('sine', rnd(1400, 3800)), g = this._gain();
+      this.env(g.gain, t, 0.002, vol * rnd(0.08, 0.2), rnd(0.08, 0.35));
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.5);
+      const n = this.noise(), bp = this._filt('bandpass', rnd(2500, 5000), 4), ng = this._gain();
+      this.env(ng.gain, t, 0.001, vol * 0.25, 0.04);
+      n.connect(bp); bp.connect(ng); ng.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.08);
+    }
+  }
+
+  crunch(vol = 0.4, dest = this.fx) {
+    for (let i = 0; i < 5; i++) {
+      const t = this.now + rnd(0, 0.12), n = this.noise(), hp = this._filt('highpass', rnd(2500, 4500)), g = this._gain();
+      this.env(g.gain, t, 0.001, vol * rnd(0.4, 1), rnd(0.02, 0.07));
+      n.connect(hp); hp.connect(g); g.connect(dest); n.start(t, rnd(0, 1.5)); n.stop(t + 0.1);
+    }
+  }
+
+  piano(dest = this.fx, vol = 0.6) {
+    // a dissonant, slightly out-of-tune cluster
+    const t = this.now, notes = [41, 42, 47, 53, 54, 59].map(n => 440 * Math.pow(2, (n - 49) / 12));
+    notes.forEach((f, i) => {
+      [1, 2, 3].forEach((h, k) => {
+        const o = this._osc(k ? 'sine' : 'triangle', f * h * (1 + rnd(-0.006, 0.006))), g = this._gain(), st = t + i * 0.015;
+        this.env(g.gain, st, 0.004, vol * 0.12 / (k + 1), rnd(2.0, 3.2) / (k + 1));
+        o.connect(g); g.connect(dest); o.start(st); o.stop(st + 3.5);
+      });
+    });
+  }
+
+  gramophone(dest, dur = 12) {
+    // a warbling old waltz with crackle
+    const t = this.now, mel = [0, 4, 7, 12, 11, 7, 9, 5, 4, 2, 4, 0, -1, 2, 7, 5, 4, 0], nd = 0.42, base = 392;
+    const lp = this._filt('lowpass', 1800), hp = this._filt('highpass', 300), out = this._gain(0.6);
+    lp.connect(hp); hp.connect(out); out.connect(dest);
+    const wow = this._osc('sine', 0.6), wg = this._gain(14); wow.connect(wg); wow.start(t); wow.stop(t + dur);
+    const steps = Math.floor(dur / nd);
+    for (let i = 0; i < steps; i++) {
+      const st = t + i * nd, f = base * Math.pow(2, mel[i % mel.length] / 12);
+      const o = this._osc('triangle', f), g = this._gain(); wg.connect(o.detune);
+      this.env(g.gain, st, 0.01, 0.35, nd * 0.9);
+      o.connect(g); g.connect(lp); o.start(st); o.stop(st + nd + 0.05);
+      if (i % 3 === 0) {   // oom-pah bass on the downbeat
+        const b = this._osc('sine', base / 4 * Math.pow(2, [0, 5, 7][(i / 3 | 0) % 3] / 12)), bg = this._gain();
+        this.env(bg.gain, st, 0.01, 0.3, nd * 1.5); b.connect(bg); bg.connect(lp); b.start(st); b.stop(st + nd * 2);
+      }
+    }
+    const n = this.noise(), cr = this._filt('highpass', 3000), cg = this._gain(0.05);
+    n.connect(cr); cr.connect(cg); cg.connect(dest); n.start(t); n.stop(t + dur);
+  }
+
+  clockChime(dest, count = 3) {
+    for (let i = 0; i < count; i++) {
+      const t = this.now + i * 1.6;
+      [196, 392, 587, 784].forEach((f, k) => {
+        const o = this._osc('sine', f * (1 + rnd(-0.002, 0.002))), g = this._gain();
+        this.env(g.gain, t, 0.005, 0.35 / (k + 1), 2.5 / (k * 0.5 + 1));
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 3);
+      });
+    }
+  }
+
   // ---------- the lady ----------
   moan(dest = this.ladyP) {
     const t = this.now, dur = rnd(2.0, 3.2), f0 = rnd(190, 250);

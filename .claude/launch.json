@@ -4,7 +4,7 @@
     {
       "name": "scary-villa",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8770"],
+      "runtimeArgs": ["serve.py", "8770"],
       "port": 8770
     }
   ]

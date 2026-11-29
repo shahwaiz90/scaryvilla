@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP, S, H } from './map.js';
 import * as TX from './textures.js';
 import { Sound } from './audio.js';
@@ -20,6 +21,7 @@ const cx = c => c * S, cz = r => r * S;
 const cellOf = (x, z) => [Math.round(z / S), Math.round(x / S)];
 
 const doors = new Map(), wardrobes = new Map(), vases = [], keyItems = [], lamps = [], interactables = [];
+const bottles = [], radios = [], pianos = [], clocks = [], furniture = new Map();
 let playerStart, ladyStart, exitCell;
 const keyCands = [];
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -97,6 +99,11 @@ function buildWorld() {
     else if (t === 'v') buildVase(x, z);
     else if (t === 'l') buildLamp(x, z);
     else if (t === 'E') buildExit(r, c);
+    else if (t === 'b') buildBottles(x, z);
+    else if (t === 'g') buildGlass(x, z);
+    else if (t === 'p') buildPiano(r, c);
+    else if (t === 'r') buildGramophone(r, c);
+    else if (t === 'c') buildClock(r, c);
     else if (t === 'x') {
       const dec = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ map: brokenTex, transparent: true, roughness: 0.9, depthWrite: false }));
       dec.rotation.x = -Math.PI / 2; dec.rotation.z = rnd(0, Math.PI); dec.position.set(x + rnd(-0.3, 0.3), 0.005, z + rnd(-0.3, 0.3));
@@ -168,7 +175,7 @@ function setDoor(d, open, opener) {
 }
 
 function wardrobeFacing(r, c) {
-  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ('.xlvK'.includes(ch(r + dr, c + dc))) return [dr, dc];
+  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ('.xlvKbg'.includes(ch(r + dr, c + dc))) return [dr, dc];
   return [1, 0];
 }
 
@@ -233,6 +240,109 @@ function breakVase(v) {
     s.position.set(v.x + rnd(-0.6, 0.6), 0.02, v.z + rnd(-0.6, 0.6)); s.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
     scene.add(s);
   }
+}
+
+// facing away from an adjacent wall (so furniture stands against it), else +z
+function backToWall(r, c) {
+  for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (ch(r + dr, c + dc) === '#') return { fr: -dr, fc: -dc, wall: true };
+  return { fr: 1, fc: 0, wall: false };
+}
+// place a w x d footprint in cell (r,c), backed against a wall if there is one; registers its collision box
+function placeFootprint(r, c, w, d, g) {
+  const { fr, fc, wall } = backToWall(r, c);
+  const off = wall ? S / 2 - d / 2 - 0.08 : 0;
+  const x = cx(c) - fc * off, z = cz(r) - fr * off;
+  g.position.set(x, 0, z); g.rotation.y = Math.atan2(fc, fr);
+  const hx = fr ? w / 2 : d / 2, hz = fr ? d / 2 : w / 2;
+  furniture.set(key(r, c), [[x - hx, x + hx, z - hz, z + hz]]);
+  return { x, z, fr, fc };
+}
+
+function buildBottles(x, z) {
+  const g = new THREE.Group(); scene.add(g);
+  const glassMats = [0x1f4a22, 0x4a2a10, 0x2a3a40].map(col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }));
+  const items = [];
+  const bx = x + rnd(-0.5, 0.5), bz = z + rnd(-0.5, 0.5);
+  for (let i = 0; i < 5; i++) {
+    const b = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.2, 10), glassMats[i % 3]); body.position.y = 0.1; b.add(body);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.03, 0.09, 8), glassMats[i % 3]); neck.position.y = 0.245; b.add(neck);
+    b.position.set(bx + rnd(-0.25, 0.25), 0, bz + rnd(-0.25, 0.25));
+    if (Math.random() < 0.3) { b.rotation.z = Math.PI / 2; b.position.y = 0.04; b.rotation.y = rnd(0, 6); }
+    b.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    g.add(b); items.push({ obj: b, vx: 0, vz: 0, spin: 0 });
+  }
+  bottles.push({ x: bx, z: bz, items, kicked: false });
+}
+
+const glassTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(${200 + Math.random() * 55},${220 + Math.random() * 35},255,${0.4 + Math.random() * 0.5})`;
+    const x = 64 + (Math.random() - 0.5) * 110, y = 64 + (Math.random() - 0.5) * 110, s = 2 + Math.random() * 7;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y + s * 0.3); g.lineTo(x + s * 0.2, y + s); g.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function buildGlass(x, z) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshStandardMaterial({ map: glassTex, transparent: true, roughness: 0.05, metalness: 0.6, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.rotation.z = rnd(0, 6); m.position.set(x, 0.006, z); scene.add(m);
+  // a broken window frame / mirror leaning nearby sells it
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.04), darkWood);
+  frame.position.set(x + rnd(-0.6, 0.6), 0.4, z + rnd(-0.6, 0.6)); frame.rotation.set(-0.3, rnd(0, 6), 0); frame.castShadow = true; scene.add(frame);
+}
+
+function buildPiano(r, c) {
+  const g = new THREE.Group(); scene.add(g);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.25, 0.62), new THREE.MeshStandardMaterial({ color: 0x0c0806, roughness: 0.25, metalness: 0.1 }));
+  body.position.set(0, 0.625, -0.05); g.add(body);
+  const keysW = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.2), new THREE.MeshStandardMaterial({ color: 0xc8bfa6, roughness: 0.5 }));
+  keysW.position.set(0, 0.78, 0.33); g.add(keysW);
+  for (let i = 0; i < 20; i++) {
+    if ([2, 6, 9, 13, 16].includes(i % 7 === 0 ? -1 : i)) continue;
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0x050505 }));
+    bk.position.set(-0.66 + i * 0.07, 0.81, 0.29); g.add(bk);
+  }
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.04, 0.66), body.material); lid.position.set(0, 1.27, -0.05); g.add(lid);
+  const cand = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0xe8e0c8 })); cand.position.set(0.6, 1.38, -0.1); g.add(cand);
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.35), darkWood); bench.position.set(0, 0.48, 0.75); g.add(bench);
+  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  const p = placeFootprint(r, c, 1.62, 0.8, g);
+  const pi = { ...p, last: -99, panner: null };
+  g.traverse(o => { o.userData = { type: 'piano', pi }; });
+  interactables.push(g); pianos.push(pi);
+}
+
+function buildGramophone(r, c) {
+  const g = new THREE.Group(); scene.add(g);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.5), darkWood); table.position.y = 0.35; g.add(table);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.4), woodMat); box.position.y = 0.78; g.add(box);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.01, 24), new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.2 }));
+  disc.position.y = 0.86; g.add(disc);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 6), brass); arm.position.set(0.12, 0.98, 0); arm.rotation.z = 0.6; g.add(arm);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xa07a35, metalness: 0.8, roughness: 0.35, side: THREE.DoubleSide }));
+  horn.position.set(0.15, 1.18, 0.05); horn.rotation.set(0, 0, -2.0); g.add(horn);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const p = placeFootprint(r, c, 0.62, 0.52, g);
+  const ra = { ...p, disc, until: 0, ready: 0, panner: null, pulse: 0 };
+  g.traverse(o => { o.userData = { type: 'radio', ra }; });
+  interactables.push(g); radios.push(ra);
+}
+
+function buildClock(r, c) {
+  const g = new THREE.Group(); scene.add(g);
+  const caseM = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.2, 0.38), darkWood); caseM.position.y = 1.1; g.add(caseM);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.42), darkWood); hood.position.y = 2.3; g.add(hood);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), new THREE.MeshStandardMaterial({ color: 0xd8ccaa, roughness: 0.6 }));
+  face.position.set(0, 1.85, 0.195); g.add(face);
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.16, 0.005), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  hand.position.set(0, 1.85, 0.2); hand.geometry.translate(0, 0.07, 0); g.add(hand);
+  const pend = new THREE.Group(); pend.position.set(0, 1.55, 0.2); g.add(pend);
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.6, 0.01), brass); rod.position.y = -0.3; pend.add(rod);
+  const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.015, 16), brass); bob.rotation.x = Math.PI / 2; bob.position.y = -0.6; pend.add(bob);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const p = placeFootprint(r, c, 0.6, 0.42, g);
+  clocks.push({ ...p, pend, hand, next: rnd(40, 90), panner: null });
 }
 
 function buildLamp(x, z) {
@@ -303,6 +413,7 @@ function cellBoxes(r, c) {
   if (t === '#' || t === 'E') return [[x - h, x + h, z - h, z + h]];
   if (t === 'W') { const w = wardrobes.get(key(r, c)); return w.dr ? [[x - 0.78, x + 0.78, z - 0.45, z + 0.45]] : [[x - 0.45, x + 0.45, z - 0.78, z + 0.78]]; }
   if (t === 'T') return [[x - 0.98, x + 0.98, z - 0.63, z + 0.63]];
+  if (furniture.has(key(r, c))) return furniture.get(key(r, c));
   if (t === 'D') {
     const d = doors.get(key(r, c)), g = 0.75, th = 0.2, out = [];
     const add = (a0, a1, b0, b1) => out.push(d.dir === 'h' ? [x + a0, x + a1, z + b0, z + b1] : [x + b0, x + b1, z + a0, z + a1]);
@@ -391,16 +502,32 @@ const L = {
   searchT: 0, repath: 0, voiceT: 8, stepAcc: 0, grace: 12, moving: false, glitch: 0,
 };
 
-// Optional: drop a model at assets/lady.glb (e.g. exported from Meshy) to replace the procedural lady.
-new GLTFLoader().loadAsync('assets/lady.glb').then(gltf => {
-  const model = gltf.scene, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+// Ghost model: "Terrifying Hooded Horror Woman" by PurplePoint (CC BY 4.0, see credits on the start screen).
+// If it fails to load, the procedural lady from lady.js is used instead.
+const LADY_MODEL = 'assets/ghosts-hooded-horror-woman.glb';
+const ladyModel = { mixer: null, action: null, root: null, headY: 1.98 };
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+gltfLoader.loadAsync(LADY_MODEL).then(gltf => {
+  const model = gltf.scene;
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true), size = box.getSize(new THREE.Vector3());
   const s = 1.9 / size.y; model.scale.setScalar(s);
-  model.position.y = -box.min.y * s;
-  model.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  lady.body.children.slice().forEach(c => { if (!lady.arms.includes(c)) c.visible = false; });
-  lady.arms.forEach(a => a.visible = false);
+  model.position.set(-(box.min.x + box.max.x) / 2 * s, -box.min.y * s, -(box.min.z + box.max.z) / 2 * s);
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.frustumCulled = false;   // skinned bounds don't follow the animation
+    if (o.material) { o.material.emissive = new THREE.Color(0x0d0c0b); }
+  });
+  lady.body.children.forEach(c => { c.visible = false; });
   lady.body.add(model);
-}).catch(() => { /* no custom model: keep the procedural one */ });
+  ladyModel.root = model; ladyModel.headY = 1.78;
+  ladyModel.head = model.getObjectByName('Head_18') || null;
+  if (gltf.animations.length) {
+    ladyModel.mixer = new THREE.AnimationMixer(model);
+    ladyModel.action = ladyModel.mixer.clipAction(gltf.animations[0]);
+    ladyModel.action.play();
+  }
+}).catch(err => console.warn('Lady model not loaded, using procedural lady.', err));
 
 // ============================================================ input
 const keysDown = new Set();
@@ -530,6 +657,18 @@ function interact() {
     hide(f.w);
   } else if (f.type === 'unhide') {
     unhide();
+  } else if (f.type === 'piano') {
+    playPiano(f.pi, true);
+  } else if (f.type === 'radio') {
+    const ra = f.ra;
+    if (time < ra.until) toast('The record is already playing…', 2);
+    else if (time < ra.ready) toast('The spring needs time to rewind…', 2);
+    else {
+      ra.until = time + 12; ra.ready = time + 45; ra.pulse = 0;
+      if (!ra.panner) ra.panner = sound.panner(ra.x, 1.1, ra.z);
+      sound.gramophone(ra.panner, 12);
+      toast('The gramophone crackles to life… she will come to it. Hide or run!', 4);
+    }
   } else if (f.type === 'exit') {
     if (P.keys < KEYS_NEEDED) { sound.locked(); makeNoise(exitDoor.x, exitDoor.z, 6); toast(`Locked tight. ${KEYS_NEEDED - P.keys} padlock${KEYS_NEEDED - P.keys > 1 ? 's' : ''} remain.`, 3); }
     else win();
@@ -554,8 +693,17 @@ function unhide() {
 }
 
 // ============================================================ noise / AI
+function playPiano(pi, deliberate) {
+  if (time - pi.last < 2.5) return;
+  pi.last = time;
+  if (!pi.panner) pi.panner = sound.panner(pi.x, 1.0, pi.z);
+  sound.piano(pi.panner, deliberate ? 0.7 : 0.45);
+  makeNoise(pi.x, pi.z, deliberate ? 22 : 16);
+  if (!deliberate) toast('You bumped the piano!', 2, true);
+}
+
 function makeNoise(x, z, radius, kind) {
-  P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
+  if (kind !== 'lure' && kind !== 'world') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
   if (state !== 'playing') return;
   const d = Math.hypot(x - L.pos.x, z - L.pos.z);
   const eff = los(L.pos.x, L.pos.z, x, z) ? radius : radius * 0.65;
@@ -565,7 +713,8 @@ function makeNoise(x, z, radius, kind) {
     L.state = 'investigate'; L.path = pathTo(x, z); L.grace = 0;
     if (Math.random() < 0.6) sound.hiss(); else sound.moan();
     lastHeard = { x: L.pos.x, z: L.pos.z, t: time };
-    if (radius >= 6) toast('…she heard that.', 2, true);
+    if (kind === 'lure') toast('…she heard the music.', 2, true);
+    else if (kind !== 'world' && radius >= 6) toast('…she heard that.', 2, true);
   }
 }
 
@@ -715,6 +864,8 @@ function promptText(f) {
     case 'key': return `[${k}] Take key`;
     case 'wardrobe': return `[${k}] Hide in wardrobe`;
     case 'unhide': return `[${k}] Leave wardrobe`;
+    case 'piano': return `[${k}] Play the piano (very loud)`;
+    case 'radio': return time < f.ra.until ? 'Playing…' : `[${k}] Play gramophone (lures her here)`;
     case 'exit': return P.keys >= KEYS_NEEDED ? `[${k}] Unlock and escape` : `[${k}] Front door (${P.keys}/${KEYS_NEEDED} keys)`;
   }
   return '';
@@ -796,7 +947,20 @@ function updatePlayer(dt) {
   if (k !== P.cell) {
     P.cell = k;
     if (ch(r, c) === 'x') { sound.creak(P.crouch ? 0.2 : 0.5); makeNoise(P.pos.x, P.pos.z, P.crouch ? 4 : 10); }
+    if (ch(r, c) === 'g') { sound.crunch(P.crouch ? 0.15 : 0.45); makeNoise(P.pos.x, P.pos.z, P.crouch ? 3 : 9); }
+  } else if (ch(r, c) === 'g' && moved > 0 && Math.random() < dt * (P.crouch ? 0.6 : 3)) {
+    sound.crunch(P.crouch ? 0.08 : 0.25); makeNoise(P.pos.x, P.pos.z, P.crouch ? 2 : 6);
   }
+  // bottles: kicked unless you sneak past
+  for (const b of bottles) {
+    if (b.kicked || Math.hypot(b.x - P.pos.x, b.z - P.pos.z) > 0.6) continue;
+    if (P.crouch) { if (!b.warned) { b.warned = true; sound.clatter(0.12); makeNoise(b.x, b.z, 3); toast('Careful… bottles.', 2); } continue; }
+    b.kicked = true; sound.clatter(running ? 0.9 : 0.6); makeNoise(b.x, b.z, running ? 18 : 13);
+    const dir = Math.atan2(vz, vx);
+    b.items.forEach(it => { const a = dir + rnd(-0.8, 0.8), sp = rnd(1.5, 3.5) * (running ? 1.5 : 1); it.vx = Math.cos(a) * sp; it.vz = Math.sin(a) * sp; it.spin = rnd(-12, 12); it.obj.rotation.z = Math.PI / 2; it.obj.position.y = 0.04; });
+  }
+  // bumping the piano while running
+  if (running) for (const pi of pianos) if (Math.hypot(pi.x - P.pos.x, pi.z - P.pos.z) < 1.25) playPiano(pi, false);
   // vases
   for (const v of vases) if (!v.broken && Math.hypot(v.x - P.pos.x, v.z - P.pos.z) < 0.55) { breakVase(v); sound.crash(); makeNoise(v.x, v.z, 22); }
 
@@ -813,6 +977,32 @@ function updateWorld(dt) {
   for (const d of doors.values()) {
     d.angle += (d.target - d.angle) * Math.min(1, dt * 5);
     d.pivot.rotation.y = d.angle;
+  }
+  // rolling bottles
+  for (const b of bottles) if (b.kicked) for (const it of b.items) {
+    if (Math.abs(it.vx) + Math.abs(it.vz) < 0.01) continue;
+    const p = it.obj.position; p.x += it.vx * dt; p.z += it.vz * dt;
+    const [r, c] = cellOf(p.x, p.z); if (cellBoxes(r, c).some(bb => p.x > bb[0] && p.x < bb[1] && p.z > bb[2] && p.z < bb[3])) { p.x -= it.vx * dt * 2; p.z -= it.vz * dt * 2; it.vx *= -0.4; it.vz *= -0.4; }
+    it.vx *= 1 - dt * 1.8; it.vz *= 1 - dt * 1.8; it.obj.rotation.y += it.spin * dt; it.spin *= 1 - dt * 1.8;
+  }
+  // gramophones keep calling her while they play
+  for (const ra of radios) if (time < ra.until) {
+    ra.disc.rotation.y += dt * 3.5;
+    ra.pulse -= dt; if (ra.pulse <= 0) { ra.pulse = 1; makeNoise(ra.x, ra.z, 38, 'lure'); }
+  }
+  // grandfather clocks: swinging pendulum and an occasional chime
+  for (const cl of clocks) {
+    cl.pend.rotation.z = Math.sin(time * 2.2) * 0.15;
+    cl.hand.rotation.z = -time * 0.02;
+    if (state === 'playing') {
+      cl.next -= dt;
+      if (cl.next <= 0) {
+        cl.next = rnd(70, 130);
+        if (!cl.panner) cl.panner = sound.panner(cl.x, 2, cl.z);
+        sound.clockChime(cl.panner, 3);
+        makeNoise(cl.x, cl.z, 12, 'world');
+      }
+    }
   }
   // keys spin
   for (const k of keyItems) if (!k.taken) { k.g.rotation.y += dt * 1.5; k.g.position.y = 0.38 + Math.sin(time * 2 + k.x) * 0.03; }
@@ -843,9 +1033,17 @@ function render3dLady(dt) {
   const mode = state === 'dead' ? 'scare' : L.state === 'chase' ? 'chase' : 'walk';
   if (state === 'dead') {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-    lady.root.position.set(camera.position.x + fwd.x * 0.5, camera.position.y - 1.98 + Math.random() * 0.03, camera.position.z + fwd.z * 0.5);
+    lady.root.position.set(camera.position.x + fwd.x * 0.5, camera.position.y - ladyModel.headY + Math.random() * 0.03, camera.position.z + fwd.z * 0.5);
     lady.root.rotation.y = Math.atan2(-fwd.x, -fwd.z);
     lady.root.visible = true;
+    if (ladyModel.head) {
+      // put her face ~0.75 m in front of the camera, whatever pose the run cycle is in
+      lady.root.updateMatrixWorld(true);
+      const hp = ladyModel.head.getWorldPosition(new THREE.Vector3());
+      lady.root.position.x += camera.position.x + fwd.x * 0.75 - hp.x;
+      lady.root.position.z += camera.position.z + fwd.z * 0.75 - hp.z;
+      lady.root.position.y += camera.position.y + 0.12 - hp.y;
+    }
   } else {
     lady.root.position.set(L.pos.x, 0, L.pos.z);
     lady.root.rotation.y = L.facing;
@@ -855,6 +1053,20 @@ function render3dLady(dt) {
     lady.root.visible = L.glitch <= 0;
   }
   lady.animate(time, dt, mode);
+  // measured ground speed drives the run cycle of the loaded model
+  const moved = L.prevX === undefined ? 0 : Math.hypot(L.pos.x - L.prevX, L.pos.z - L.prevZ);
+  L.prevX = L.pos.x; L.prevZ = L.pos.z;
+  const v = dt > 0 ? moved / dt : 0;
+  L.vel = (L.vel || 0) + (v - (L.vel || 0)) * Math.min(1, dt * 6);
+  if (ladyModel.root) {
+    lady.body.position.y = 0; lady.body.rotation.z = 0;
+    if (ladyModel.mixer) {
+      // the clip is a 0.5 s run loop covering roughly 3 m/s; slow it right down when she creeps
+      const ts = state === 'dead' ? 1.4 : Math.max(0.12, L.vel / 3.2);
+      ladyModel.action.timeScale = ts;
+      ladyModel.mixer.update(dt);
+    }
+  }
 }
 
 function updateAudio(dt) {
@@ -882,7 +1094,7 @@ function updateAudio(dt) {
 }
 
 // ============================================================ minimap
-const MM_CELL = isTouch ? 6 : 8;
+const MM_CELL = isTouch ? 5 : 6;
 const mm = $('minimap'), mmx = mm.getContext('2d');
 mm.width = COLS * MM_CELL; mm.height = ROWS * MM_CELL;
 const explored = new Uint8Array(ROWS * COLS);
@@ -917,11 +1129,25 @@ function drawMinimap() {
     else if (t === 'D') col = doors.get(key(r, c)).open ? '#6b4a2e' : '#9a6a3a';
     else if (t === 'W') col = '#2c4a66';
     else if (t === 'T') col = '#4a3020';
+    else if (t === 'p') col = '#4a2a55';
+    else if (t === 'r') col = '#9a7a2a';
+    else if (t === 'c') col = '#5a4220';
     mmx.fillStyle = col; mmx.fillRect(c * k, r * k, k, k);
     if (t === 'x') { mmx.fillStyle = '#1a1410'; mmx.fillRect(c * k + 2, r * k + k / 2 - 1, k - 4, 2); }
   }
   const tx = x => x / S * k + k / 2, tz = z => z / S * k + k / 2;
   // undiscovered vases and visible keys
+  for (const b of bottles) {
+    const [r, c] = cellOf(b.x, b.z);
+    if (!b.kicked && explored[r * COLS + c]) { mmx.fillStyle = '#5fae5a'; mmx.fillRect(tx(b.x) - 1.5, tz(b.z) - 1.5, 3, 3); }
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (G[r][c] === 'g' && explored[r * COLS + c]) {
+    mmx.fillStyle = '#9fd4ff'; mmx.fillRect(c * k + 1, r * k + 1, 1.5, 1.5); mmx.fillRect(c * k + k - 2.5, r * k + k / 2, 1.5, 1.5); mmx.fillRect(c * k + k / 2, r * k + k - 2.5, 1.5, 1.5);
+  }
+  for (const ra of radios) if (time < ra.until) {
+    mmx.strokeStyle = `rgba(255,210,120,${1 - (time % 1)})`; mmx.lineWidth = 1;
+    mmx.beginPath(); mmx.arc(tx(ra.x), tz(ra.z), 2 + (time % 1) * 8, 0, Math.PI * 2); mmx.stroke();
+  }
   for (const v of vases) {
     const [r, c] = cellOf(v.x, v.z);
     if (!v.broken && explored[r * COLS + c]) { mmx.fillStyle = '#c8d4ee'; mmx.fillRect(tx(v.x) - 1.5, tz(v.z) - 1.5, 3, 3); }
@@ -998,4 +1224,4 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { P, L, state: () => state, doors, keyItems, camera, explored };
+window.__game = { bottles, radios, ladyModel, P, L, state: () => state, doors, keyItems, camera, explored };
