@@ -77,3 +77,15 @@ export const FLOORS = [
     ],
   },
 ];
+
+// Room names for hints and the mini map: [floor, firstRow, lastRow, firstCol, lastCol, name]
+export const ROOMS = [
+  [0, 1, 5, 1, 4, 'west bedroom'], [0, 1, 5, 6, 12, 'music room'], [0, 1, 5, 14, 18, 'study'], [0, 1, 5, 20, 29, 'library'],
+  [0, 7, 9, 1, 29, 'main hall'],
+  [0, 11, 15, 1, 5, 'kitchen'], [0, 11, 13, 7, 17, 'dining room'], [0, 11, 15, 19, 23, 'bathroom'], [0, 11, 15, 25, 29, 'east bedroom'],
+  [0, 14, 21, 7, 17, 'foyer'], [0, 17, 21, 1, 5, 'pantry'], [0, 17, 21, 19, 29, 'nursery'],
+  [1, 1, 5, 1, 9, 'master bedroom'], [1, 1, 5, 11, 14, 'master bathroom'], [1, 1, 5, 16, 21, 'guest room'], [1, 1, 5, 23, 29, 'attic'],
+  [1, 7, 9, 1, 29, 'upstairs corridor'],
+  [1, 11, 15, 1, 5, 'upstairs nursery'], [1, 11, 13, 7, 17, 'gallery'], [1, 11, 15, 19, 23, 'sewing room'], [1, 11, 15, 25, 29, 'linen room'],
+  [1, 14, 21, 7, 17, 'balcony over the foyer'], [1, 17, 21, 1, 5, "servants' quarters"], [1, 17, 21, 19, 29, 'playroom'],
+];

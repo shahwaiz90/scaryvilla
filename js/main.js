@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { FLOORS, S, H, FH } from './map.js';
+import { FLOORS, S, H, FH, ROOMS } from './map.js';
 import * as TX from './textures.js';
 import { Sound } from './audio.js';
 import { buildLady } from './lady.js';
@@ -139,6 +139,16 @@ function edgeOpen(r, c, dr, dc, f) {
   if (ns) return dr === ns.run.dr && dc === ns.run.dc && ns.i === 0 && f === 0;
   return true;
 }
+// which room a position is in ("the library", "the grand staircase", ...)
+function roomAt(f, x, z) {
+  const [r, c] = cellOf(x, z), st = stairAt(r, c);
+  if (st) return st.run.n >= 3 ? 'grand staircase' : 'servant stairs';
+  const find = (rr, cc) => { const hit = ROOMS.find(([rf, r0, r1, c0, c1]) => rf === f && rr >= r0 && rr <= r1 && cc >= c0 && cc <= c1); return hit && hit[5]; };
+  let name = find(r, c);
+  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!name) name = find(r + dr, c + dc);   // doorways
+  return name || 'mansion';
+}
+
 // height of the ground at (x,z) for someone on floor f
 function groundAt(x, z, f) {
   const [r, c] = cellOf(x, z), st = stairAt(r, c);
@@ -1347,7 +1357,9 @@ function hintText() {
   const dir = Math.abs(ang) < 0.5 ? 'ahead of you' : Math.abs(ang) > 2.6 ? 'behind you' : ang > 0 ? 'to your right' : 'to your left';
   const floor = L.f === P.f ? '' : L.f > P.f ? 'upstairs, ' : 'downstairs, ';
   const up = (L.ceil || 0) > 0.5 ? ' She is crawling on the ceiling.' : '';
-  return { text: `She is ${floor}${Math.round(d)} m away, ${dir}.${up}`, ang, near: d < 8 && L.f === P.f };
+  const room = roomAt(L.f, L.pos.x, L.pos.z), same = room === roomAt(P.f, P.pos.x, P.pos.z) && L.f === P.f;
+  const where = same ? 'in this room with you' : `in the ${room}`;
+  return { text: `She is ${where}, ${floor}${Math.round(d)} m away, ${dir}.${up}`, ang, near: (d < 8 && L.f === P.f) || same };
 }
 
 $('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'playing'; lockPointer(); });
@@ -2232,7 +2244,7 @@ function drawMinimap() {
   mmx.fillStyle = '#f2ead8';
   mmx.beginPath(); mmx.moveTo(5, 0); mmx.lineTo(-3.5, 3.2); mmx.lineTo(-1.5, 0); mmx.lineTo(-3.5, -3.2); mmx.closePath(); mmx.fill();
   mmx.restore();
-  $('floorLabel').textContent = FLOORS[f].name.toUpperCase();
+  $('floorLabel').textContent = `${FLOORS[f].name} · ${P.hidden ? 'wardrobe' : roomAt(f, P.pos.x, P.pos.z)}`.toUpperCase();
 }
 
 function updateHud(dt) {
@@ -2301,5 +2313,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
