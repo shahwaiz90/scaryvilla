@@ -5,6 +5,8 @@ import { FLOORS, S, H, FH } from './map.js';
 import * as TX from './textures.js';
 import { Sound } from './audio.js';
 import { buildLady } from './lady.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { PROP_MODELS, PROPS } from './props.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -308,6 +310,7 @@ function buildWorld() {
   }
   buildStairs();
   buildGrandChandelier();
+  placeProps();
   keyCells.forEach(([f, r, c]) => buildKey(f, cx(c) + rnd(-0.5, 0.5), cz(r) + rnd(-0.5, 0.5)));
 }
 
@@ -620,7 +623,7 @@ function buildClock(f, r, c) {
   const rod = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.6, 0.01), brass); rod.position.y = -0.3; pend.add(rod);
   const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.015, 16), brass); bob.rotation.x = Math.PI / 2; bob.position.y = -0.6; pend.add(bob);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  clocks.push({ ...placeFootprint(f, r, c, 0.6, 0.42, g), pend, hand, next: rnd(40, 90), panner: null });
+  clocks.push({ ...placeFootprint(f, r, c, 0.6, 0.42, g), g, pend, hand, next: rnd(40, 90), panner: null });
 }
 
 function buildArmor(f, r, c) {
@@ -692,6 +695,107 @@ function buildPhone(f, r, c) {
   interactables.push(g); phones.push(ph);
 }
 
+// ============================================================ Sketchfab props
+const propCells = new Set(), propInstances = [];
+const propLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const propSources = {};   // name -> Promise<gltf>
+function loadProp(name) {
+  if (!propSources[name]) propSources[name] = propLoader.loadAsync(`assets/models/${name}.glb`);
+  return propSources[name];
+}
+// a fresh copy of a model, scaled into its box, front facing +z, base at y = 0
+function makeProp(name, gltf) {
+  const cfg = PROP_MODELS[name];
+  const obj = SkeletonUtils.clone(gltf.scene);
+  const inner = new THREE.Group(); inner.add(obj); inner.rotation.y = cfg.yaw || 0;
+  const holder = new THREE.Group(); holder.add(inner);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder, true), size = box.getSize(new THREE.Vector3());
+  const [w, h, d] = cfg.box;
+  inner.scale.setScalar(Math.min(w / size.x, h / size.y, d / size.z));
+  holder.updateMatrixWorld(true); box.setFromObject(holder, true);
+  inner.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; } });
+  let mixer = null;
+  if (gltf.animations.length) { mixer = new THREE.AnimationMixer(obj); mixer.clipAction(gltf.animations[0]).play(); }
+  return { holder, inner, mixer };
+}
+function placeProps() {
+  const keyset = new Set(keyCells.map(k => key(...k)));
+  for (const [name, f, r, c, opt = {}] of PROPS) {
+    const cfg = PROP_MODELS[name];
+    if (!cfg || keyset.has(key(f, r, c)) || stairAt(r, c)) continue;
+    if (!opt.side && !opt.table && '#WTDEo'.includes(ch(f, r, c))) continue;
+    const g = new THREE.Group(); scene.add(g);
+    const inst = { name, f, g, opt, x: 0, z: 0, rock: 0, ph: Math.random() * 10 };
+    const [w, , d] = cfg.box;
+    if (opt.side) {
+      // a chair pulled up to the table in this cell
+      const dir = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[opt.side], off = dir[0] ? 0.98 + 0.32 : 0.63 + 0.3;
+      inst.x = cx(c) + dir[0] * off; inst.z = cz(r) + dir[1] * off;
+      g.position.set(inst.x, fy(f), inst.z); g.rotation.y = Math.atan2(-dir[0], -dir[1]);
+      const [pr, pc] = cellOf(inst.x, inst.z), k = key(f, pr, pc);
+      furniture.set(k, [...(furniture.get(k) || []), [inst.x - 0.25, inst.x + 0.25, inst.z - 0.25, inst.z + 0.25]]);
+    } else if (opt.table) {
+      inst.x = cx(c) - 0.55; inst.z = cz(r); g.position.set(inst.x, fy(f) + 0.84, inst.z);
+    } else if (opt.wall) {
+      const { fr, fc } = backToWall(f, r, c);
+      inst.x = cx(c) - fc * (S / 2 - d / 2 - 0.02); inst.z = cz(r) - fr * (S / 2 - d / 2 - 0.02);
+      g.position.set(inst.x, fy(f) + (opt.y || 0), inst.z); g.rotation.y = Math.atan2(fc, fr);
+    } else if (cfg.collide) {
+      const p = placeFootprint(f, r, c, w, d, g); inst.x = p.x; inst.z = p.z; propCells.add(key(f, r, c));
+    } else {
+      const { fr, fc, wall } = backToWall(f, r, c), off = wall ? S / 2 - d / 2 - 0.08 - (opt.front || 0) : 0;
+      inst.x = cx(c) - fc * off; inst.z = cz(r) - fr * off;
+      g.position.set(inst.x, fy(f), inst.z); g.rotation.y = Math.atan2(fc, fr);
+    }
+    if (cfg.pedestal) {
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.42, cfg.pedestal, 0.42), new THREE.MeshStandardMaterial({ color: 0x8a8278, roughness: 0.6 }));
+      ped.position.y = cfg.pedestal / 2; ped.castShadow = ped.receiveShadow = true; g.add(ped);
+    }
+    propInstances.push(inst);
+    loadProp(name).then(gltf => {
+      const p = makeProp(name, gltf);
+      p.holder.position.y = cfg.pedestal || 0;
+      g.add(p.holder); inst.holder = p.holder; inst.inner = p.inner; inst.mixer = p.mixer;
+      if (p.mixer) p.mixer.update(rnd(0, 2));
+    }).catch(err => console.warn('prop failed', name, err));
+  }
+  // real grandfather clocks and the grand chandelier replace the hand-built ones
+  loadProp('clock').then(gltf => clocks.forEach(cl => {
+    cl.g.children.forEach(o => { o.visible = false; });
+    const p = makeProp('clock', gltf); cl.g.add(p.holder);
+  })).catch(() => {});
+  loadProp('chandelier').then(gltf => lamps.filter(l => l.grand).forEach(l => {
+    l.g.children.forEach(o => { if (!o.isSprite) o.visible = false; });
+    const p = makeProp('chandelier', gltf); p.holder.position.y = -1.85; l.g.add(p.holder);
+  })).catch(() => {});
+}
+function updateProps(dt) {
+  for (const p of propInstances) {
+    if (!p.holder) continue;
+    const near = state === 'playing' && L.f === p.f && Math.hypot(L.pos.x - p.x, L.pos.z - p.z) < 7;
+    if (PROP_MODELS[p.name].rocks) {
+      // rocking chairs and horses start rocking by themselves when she's close
+      p.rock += ((near ? 1 : 0) - p.rock) * Math.min(1, dt * 0.8);
+      p.inner.rotation.x = Math.sin(time * 2.4 + p.ph) * 0.14 * p.rock;
+    }
+    if (p.mixer) p.mixer.update(dt * (p.name === 'skeleton' ? 0.15 : 0.6));
+    if (state !== 'playing' || p.f !== P.f) continue;
+    const dP = Math.hypot(P.pos.x - p.x, P.pos.z - p.z);
+    if (p.opt.scare && !p.scared && dP < 2.3) {
+      p.scared = true; sound.oneShot(p.x, fy(p.f) + 1, p.z, d => sound.hiss(d));
+      setTimeout(() => toast('…was it breathing?', 2.5), 600);
+    }
+    if (PROP_MODELS[p.name].creeps) {
+      // the dress form shifts a little whenever you're not looking at it
+      const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dx = p.x - P.pos.x, dz = p.z - P.pos.z;
+      const looking = (fx * dx + fz * dz) / (dP || 1) > 0.3;
+      if (!looking && dP > 3 && Math.random() < dt * 0.15) p.g.rotation.y += rnd(-0.6, 0.6);
+    }
+  }
+}
+
 function buildLamp(f, x, z, grand = false) {
   const drop = grand ? 1.3 : 0.5, radius = grand ? 0.75 : 0.32, candles = grand ? 14 : 6;
   const g = new THREE.Group(); g.position.set(x, fy(f) + H, z); scene.add(g);
@@ -709,7 +813,7 @@ function buildLamp(f, x, z, grand = false) {
   }
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffaa55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
   spr.scale.setScalar(grand ? 3 : 1.4); spr.position.y = -drop + 0.08; g.add(spr);
-  lamps.push({ flames, spr, x, y: fy(f) + H - drop - 0.1, z, f, base: grand ? 24 : 14, dist: grand ? 20 : 14, ph: Math.random() * 100, dead: 0, flick: 1 });
+  lamps.push({ g, grand, flames, spr, x, y: fy(f) + H - drop - 0.1, z, f, base: grand ? 24 : 14, dist: grand ? 20 : 14, ph: Math.random() * 100, dead: 0, flick: 1 });
 }
 
 function buildExit(r, c) {
@@ -806,7 +910,7 @@ function addPickup(kind, f, x, z, y = fy(f)) {
   for (let f = 0; f < NF; f++) {
     const cands = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (G[f][r][c] !== '.' || stairAt(r, c) || keyset.has(key(f, r, c))) continue;
+      if (G[f][r][c] !== '.' || stairAt(r, c) || keyset.has(key(f, r, c)) || propCells.has(key(f, r, c))) continue;
       if (f === playerStart[0] && Math.abs(r - playerStart[1]) + Math.abs(c - playerStart[2]) < 2) continue;
       cands.push([r, c]);
     }
@@ -1768,6 +1872,7 @@ function updateWorld(dt) {
   for (const a of armors) { a.wob *= 1 - dt * 1.5; a.body.rotation.z = Math.sin(time * 18) * 0.12 * a.wob; a.body.rotation.x = Math.cos(time * 14) * 0.06 * a.wob; }
   for (const h of chimes) { h.swing *= 1 - dt * 0.8; h.tubes.forEach((t, i) => { t.rotation.x = Math.sin(time * 6 + i) * 0.35 * h.swing; t.rotation.z = Math.cos(time * 5 + i * 2) * 0.35 * h.swing; }); }
   updateProjectiles(dt);
+  updateProps(dt);
   for (const cn of coins) if (!cn.taken) { cn.g.rotation.y += dt * 2.5; cn.g.position.y = fy(cn.f) + 0.3 + Math.sin(time * 2.5 + cn.x) * 0.04; }
   for (const pk of pickups) if (!pk.taken && pk.kind === 'battery') pk.g.rotation.y += dt * 1.2;
   for (const kk of keyItems) if (!kk.taken) { kk.g.rotation.y += dt * 1.5; kk.g.position.y = fy(kk.f) + 0.38 + Math.sin(time * 2 + kk.x) * 0.03; }
@@ -2026,5 +2131,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
-  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
+window.__game = { propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

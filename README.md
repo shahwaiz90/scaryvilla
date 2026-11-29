@@ -48,8 +48,31 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - `js/textures.js`: wallpaper, floor, wood and paintings, all drawn with canvas.
 - `assets/ghosts-hooded-horror-woman.glb`: the ghost model (rigged, with a run animation).
 - `assets/textures/`: 1K photo textures (colour, surface detail and roughness maps).
+- `assets/models/`: furniture and hidden-horror props; `js/props.js` says where each one goes.
 
 ## Credits
+- Furniture and props from Sketchfab, all licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (textures shrunk to 1024 px and meshes compressed for the web):
+  - [Victorian Couch](https://sketchfab.com/3d-models/6446946d72e34074bf188c78e57ccadd) by kbangart
+  - [Baroque Chair](https://sketchfab.com/3d-models/dc55c0b49a8c4951b7abc804978b06ab) by tiiatuulia
+  - [Vintage Wooden Armchair](https://sketchfab.com/3d-models/2b7ae6f828844ee4a64c7417a7b78486) by RenendStudio
+  - [Candelabra](https://sketchfab.com/3d-models/89f71a03a338491c92ada680e6f51749) by bitgem
+  - [Grandfather Clock](https://sketchfab.com/3d-models/5dfff9d9c87f44cba61fb83179b0e3e2) by Wevensson
+  - [CREEPY DOLL](https://sketchfab.com/3d-models/665be40799b84701be77542c9cde1e58) by rukh3d
+  - [Rocking Chair](https://sketchfab.com/3d-models/aebc93f3a0c443bd94a08f934323982d) by Lightningx
+  - [Chandelier lowpoly](https://sketchfab.com/3d-models/e7a99b9024904ce3ac60c8831acd0418) by Vyacheslav_SD
+  - [Fireplace Low-poly](https://sketchfab.com/3d-models/d1473f5f384a411f979b99214de9f2a9) by MaX3Dd
+  - [Old Bed](https://sketchfab.com/3d-models/6251708b41514ee6b4fec0e3955c4b69) by asin10009
+  - [Sitting Skeleton Anim](https://sketchfab.com/3d-models/c4c99c66686c4c5889e4e5bc83b08c6c) by aamoreland87
+  - [Low Poly Dead Body Covered](https://sketchfab.com/3d-models/1e6ae13f6c2e46429eaca4d22d8bdbaa) by .arthur
+  - [Corpse](https://sketchfab.com/3d-models/be9b034525c246cebab3620acb5a8027) by tamaldequezo
+  - [Coffin](https://sketchfab.com/3d-models/40f961bc1b6b423fadb406e3eff9f006) by bloodtea
+  - [Fancy Mirror](https://sketchfab.com/3d-models/b7f6cfd235f742e986d6f7c3e592a90e) by smaugthedeceiver
+  - [Rocking Horse](https://sketchfab.com/3d-models/cef5f4c0aece4e8f8d670c0f27114d69) by mervemacit
+  - [Laughing Deer Trophy](https://sketchfab.com/3d-models/f4e2f8ce26c3422b8f36b562511fc443) by zekaarts
+  - [Lady Bust - Benlliure](https://sketchfab.com/3d-models/a668103a96874b80a8421f22fbb5c74f) by mookan
+  - [Vintage Dress Form](https://sketchfab.com/3d-models/a84e3425e3d74d56b10aa71750ca7d77) by RenendStudio
+  - [Vintage Wheelchair](https://sketchfab.com/3d-models/adab1b8afe8244d8a3796487160fec2e) by IZaRTaX
+  - [Globe](https://sketchfab.com/3d-models/2d40c8805443463283c1b1547e50e650) by padmadev20051
 - Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
