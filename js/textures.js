@@ -203,3 +203,35 @@ export function glow(color = '255,200,90') {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
+
+// Wallpaper built from photo textures (Poly Haven, CC0): real grime and plaster underneath,
+// a burgundy tint and damask print on top, and dark wood panelling for the lower third.
+export function composeWall(wallImg, woodImg) {
+  const w = 1024, h = 1024;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.drawImage(wallImg, 0, 0, w, h);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = '#b8786a'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
+  // faded damask print
+  g.strokeStyle = 'rgba(70,25,20,0.35)'; g.lineWidth = 3;
+  let row = 0;
+  for (let y = 60; y < h * 0.66; y += 140, row++) {
+    for (let x = (row % 2 ? 128 : 64); x < w + 64; x += 128) {
+      g.beginPath(); g.ellipse(x, y, 18, 36, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(x, y - 52, 8, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(x, y + 52, 8, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(x - 32, y); g.quadraticCurveTo(x, y - 16, x + 32, y); g.stroke();
+    }
+  }
+  // wainscot: photo wood panelling with a chair rail
+  const wy = h * 0.7;
+  g.drawImage(woodImg, 0, 0, woodImg.width, woodImg.height * 0.3, 0, wy, w, h - wy);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, wy, w, h - wy);
+  g.fillStyle = '#3a2416'; g.fillRect(0, wy - 12, w, 20);
+  g.fillStyle = 'rgba(255,220,180,0.12)'; g.fillRect(0, wy - 12, w, 4);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}

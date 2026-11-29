@@ -17,7 +17,7 @@
 
   /* atmosphere overlays */
   #vignette { position: fixed; inset: 0; pointer-events: none; opacity: .6; transition: opacity .3s;
-    background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,.75) 75%, #000 110%); }
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.6) 85%, #000 120%); }
   #grain { position: fixed; inset: -50%; pointer-events: none; opacity: .09; animation: grain .4s steps(4) infinite;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
   @keyframes grain { 0%{transform:translate(0,0)} 25%{transform:translate(-5%,3%)} 50%{transform:translate(4%,-4%)} 75%{transform:translate(-3%,-2%)} }
@@ -40,6 +40,13 @@
   .meter { height: 6px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); margin: 4px 0 10px; }
   .meter > div { height: 100%; width: 0; transition: width .1s, background .2s; }
   #stamFill { background: #6c7f8c; }
+  #batFill { background: #d8c070; }
+  #holding { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); font-size: 12px; letter-spacing: 2px; opacity: .8; white-space: nowrap; text-shadow: 0 0 6px #000; }
+  #listen { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; padding: 14px 22px; background: rgba(0,0,0,.55); border: 1px solid rgba(216,207,191,.2); max-width: 86vw; }
+  #listen .ear { font-size: 11px; letter-spacing: 4px; opacity: .6; margin-bottom: 6px; }
+  #listenText { font-size: 20px; }
+  #listen.danger #listenText { color: #e0413a; font-family: 'Creepster', cursive; font-size: 28px; letter-spacing: 1px; }
+  body.touch #holding { bottom: 210px; font-size: 11px; }
   #minimap { position: absolute; right: 18px; top: 18px; border: 1px solid rgba(216,207,191,.25); background: rgba(0,0,0,.55); box-shadow: 0 0 18px #000; opacity: .9; }
   #minimap.off, #floorLabel.off { display: none; }
   #floorLabel { position: absolute; right: 18px; top: calc(18px + var(--mmh, 140px)); margin-top: 6px; font-size: 11px; letter-spacing: 3px; opacity: .75; text-align: right; }
@@ -107,9 +114,12 @@
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toast"></div>
+  <div id="holding"></div>
+  <div id="listen" class="hidden"><div class="ear">LISTENING AT THE DOOR</div><div id="listenText">Silence.</div></div>
   <div id="meters">
     NOISE<div class="meter"><div id="noiseFill"></div></div>
     BREATH<div class="meter"><div id="stamFill"></div></div>
+    LIGHT<div class="meter"><div id="batFill"></div></div>
   </div>
 </div>
 
@@ -118,6 +128,7 @@
   <div class="tbtns">
     <div id="tLight">LIGHT</div><div id="tUse">USE</div>
     <div id="tCrouch">SNEAK</div><div id="tRun">RUN</div>
+    <div id="tThrow" class="hidden">THROW</div>
   </div>
 </div>
 
@@ -133,6 +144,9 @@
     <b>C</b><span>sneak (silent)</span>
     <b>E / Click</b><span>open doors, take keys, hide, wind up music to lure her</span>
     <b>F</b><span>flashlight (she sees it from far away)</span>
+    <b>Hold E</b><span>at a closed door: press your ear to it and listen</span>
+    <b>Q / R</b><span>peek around corners</span>
+    <b>G / Right click</b><span>throw what you carry, to lure her away</span>
     <b>M</b><span>toggle mini map</span>
   </div>
   <div class="controls touch-only">
@@ -142,6 +156,8 @@
     <b>SNEAK</b><span>toggle silent sneaking</span>
     <b>USE</b><span>open doors, take keys, hide, play things</span>
     <b>LIGHT</b><span>flashlight (she sees it from far away)</span>
+    <b>Hold USE</b><span>at a closed door: listen through it</span>
+    <b>THROW</b><span>throw what you carry, to lure her away</span>
   </div>
   <button id="startBtn">Enter the villa</button>
   <div class="small">Headphones strongly recommended 🎧</div>

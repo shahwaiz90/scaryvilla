@@ -85,16 +85,17 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.55;
 $('game').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
-scene.fog = new THREE.FogExp2(0x040303, 0.072);
+scene.fog = new THREE.FogExp2(0x0b0908, 0.045);
+const HEMI = 0.95, FLASH = 60;   // overall brightness
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 90);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-const hemi = new THREE.HemisphereLight(0x39404f, 0x120a06, 0.35);
+const hemi = new THREE.HemisphereLight(0x5a6478, 0x2a1a10, HEMI);
 scene.add(hemi);
 
 addEventListener('resize', () => {
@@ -103,11 +104,28 @@ addEventListener('resize', () => {
 });
 
 // ============================================================ materials
-const wallTex = TX.wallpaper();
-const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.92 });
-const woodTex = TX.wood();
-const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75 });
-const darkWood = new THREE.MeshStandardMaterial({ color: 0x24140b, roughness: 0.7 });
+// Photo textures from Poly Haven (CC0). The hand-drawn canvas textures show until they load.
+const TEX_DIR = 'assets/textures/';
+const texLoader = new THREE.TextureLoader();
+function photo(name, map, rx = 1, ry = rx, srgb = false) {
+  const t = texLoader.load(`${TEX_DIR}${name}_${map}_1k.jpg`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const pbr = (name, rx = 1, ry = rx) => ({ map: photo(name, 'diff', rx, ry, true), normalMap: photo(name, 'nor_gl', rx, ry), roughnessMap: photo(name, 'rough', rx, ry), roughness: 1 });
+
+const wallMat = new THREE.MeshStandardMaterial({ map: TX.wallpaper(), roughness: 0.92 });
+Promise.all(['decrepit_wallpaper_diff_1k.jpg', 'dark_paneled_wood_diff_1k.jpg'].map(f => new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = TEX_DIR + f; })))
+  .then(([wall, wood]) => {
+    wallMat.map = TX.composeWall(wall, wood);
+    wallMat.normalMap = photo('decrepit_wallpaper', 'nor_gl');
+    wallMat.roughnessMap = photo('decrepit_wallpaper', 'rough'); wallMat.roughness = 1;
+    wallMat.needsUpdate = true;
+  }).catch(() => { /* keep the canvas wallpaper */ });
+const woodMat = new THREE.MeshStandardMaterial(pbr('dark_paneled_wood'));
+const darkWood = new THREE.MeshStandardMaterial({ ...pbr('dark_wood'), color: 0xc8b0a0 });
+const stairWood = new THREE.MeshStandardMaterial({ ...pbr('dark_wood', 0.5), color: 0x8a6a52 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xa07a35, roughness: 0.35, metalness: 0.8 });
 const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.3, metalness: 0.9 });
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffc070 });
@@ -118,6 +136,7 @@ const glowTex = TX.glow();
 const doors = new Map(), wardrobes = new Map(), furniture = new Map();
 const vases = [], keyItems = [], lamps = [], interactables = [];
 const bottles = [], lures = [], pianos = [], clocks = [], armors = [], chimes = [], toys = [], phones = [];
+const pickups = [], projectiles = [];
 let exitDoor;
 
 // ============================================================ world build
@@ -134,13 +153,13 @@ function buildWorld() {
     scene.add(walls);
   }
   const W = COLS * S, D = ROWS * S, mx = (COLS - 1) * S / 2, mz = (ROWS - 1) * S / 2;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: TX.floor(COLS / 1.3, ROWS / 1.3), roughness: 0.8 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial(pbr('herringbone_parquet', COLS, ROWS)));
   ground.rotation.x = -Math.PI / 2; ground.position.set(mx, 0, mz); ground.receiveShadow = true; scene.add(ground);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: TX.ceiling(COLS / 2, ROWS / 2), roughness: 1 }));
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ ...pbr('ceiling_interior', COLS, ROWS), normalScale: new THREE.Vector2(0.4, 0.4) }));
   roof.rotation.x = Math.PI / 2; roof.position.set(mx, fy(NF - 1) + H, mz); scene.add(roof);
   // between floors: per-cell ceiling tiles below and floor tiles above, with holes over the stairs
-  const tileFloorMat = new THREE.MeshStandardMaterial({ map: TX.floor(1, 1), roughness: 0.8 });
-  const tileCeilMat = new THREE.MeshStandardMaterial({ map: TX.ceiling(1, 1), roughness: 1 });
+  const tileFloorMat = new THREE.MeshStandardMaterial(pbr('herringbone_parquet'));
+  const tileCeilMat = new THREE.MeshStandardMaterial({ ...pbr('ceiling_interior'), normalScale: new THREE.Vector2(0.4, 0.4) });
   for (let f = 1; f < NF; f++) {
     const cells = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!'#E'.includes(G[f][r][c]) && !stairAt(r, c)) cells.push([r, c]);
@@ -260,8 +279,8 @@ function buildStairs() {
     for (const s of [-1, 1]) {
       const open = run.cells.every(([r, c]) => !stairAt(r + s * run.dc, c + s * run.dr) && ch(0, r + s * run.dc, c + s * run.dr) !== '#');
       if (!open) continue;
-      const off = (S / 2 - 0.06) * s;
-      const ox = run.dr ? off : 0, oz = run.dc ? off : 0;
+      // offset toward the open neighbour (same side the check above looked at)
+      const ox = s * run.dr * (S / 2 - 0.06), oz = s * run.dc * (S / 2 - 0.06);
       const a = new THREE.Vector3(bx + ox, 0.95, bz + oz), b = new THREE.Vector3(bx + ox + run.dc * len, FH + 0.95, bz + oz + run.dr * len);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, a.distanceTo(b)), darkWood);
       rail.position.copy(a).add(b).multiplyScalar(0.5); rail.lookAt(b); scene.add(rail);
@@ -278,8 +297,8 @@ function buildStairs() {
     list.forEach(([x, y, z, sx, sy, sz], i) => { m.makeScale(sx, sy, sz).setPosition(x, y, z); im.setMatrixAt(i, m); });
     im.castShadow = im.receiveShadow = true; scene.add(im);
   };
-  mk(steps, woodMat);
-  if (carpet.length) mk(carpet, new THREE.MeshStandardMaterial({ color: 0x5a0e0e, roughness: 1 }));
+  mk(steps, stairWood);
+  if (carpet.length) mk(carpet, new THREE.MeshStandardMaterial({ color: 0x7a0c10, roughness: 1 }));
   // balustrade around the stairwell upstairs
   const rails = [];
   for (let f = 1; f < NF; f++) for (const [k] of stairCells) {
@@ -621,7 +640,7 @@ function buildLamp(f, x, z, grand = false) {
   }
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffaa55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
   spr.scale.setScalar(grand ? 3 : 1.4); spr.position.y = -drop + 0.08; g.add(spr);
-  lamps.push({ flames, spr, x, y: fy(f) + H - drop - 0.1, z, f, base: grand ? 16 : 9, dist: grand ? 16 : 11, ph: Math.random() * 100, dead: 0, flick: 1 });
+  lamps.push({ flames, spr, x, y: fy(f) + H - drop - 0.1, z, f, base: grand ? 24 : 14, dist: grand ? 20 : 14, ph: Math.random() * 100, dead: 0, flick: 1 });
 }
 
 function buildExit(r, c) {
@@ -664,6 +683,59 @@ function buildKey(f, x, z) {
 
 buildWorld();
 
+// ============================================================ loot: throwables and batteries
+const ITEM_NAMES = { bottle: 'bottle', can: 'tin can', book: 'book', battery: 'battery' };
+const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+function makeItemMesh(kind) {
+  const g = new THREE.Group();
+  if (kind === 'bottle') {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1f5a2a, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 });
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.2, 10), mat); b.position.y = 0.1; g.add(b);
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.03, 0.09, 8), mat); n.position.y = 0.245; g.add(n);
+  } else if (kind === 'can') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.12, 12), steel); c.position.y = 0.06; g.add(c);
+    const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.07, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x8a2a1a, roughness: 0.8 })); lab.position.y = 0.06; g.add(lab);
+  } else if (kind === 'book') {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.045, 0.23), new THREE.MeshStandardMaterial({ color: [0x3b1a10, 0x10202a, 0x2a2a10][(Math.random() * 3) | 0], roughness: 0.8 })); b.position.y = 0.023; g.add(b);
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.215), new THREE.MeshStandardMaterial({ color: 0xd8ccaa })); pages.position.set(0.006, 0.023, 0); g.add(pages);
+  } else {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4 })); c.position.y = 0.04; g.add(c);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.03, 12), new THREE.MeshStandardMaterial({ color: 0xc8a020, emissive: 0x3a2a00, roughness: 0.4 })); band.position.y = 0.065; g.add(band);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 8), brass); tip.position.y = 0.084; g.add(tip);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+function addPickup(kind, f, x, z, y = fy(f)) {
+  const g = makeItemMesh(kind);
+  g.position.set(x, y, z); g.rotation.y = rnd(0, 6);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), hitMat); hit.position.y = 0.15; g.add(hit);
+  if (kind === 'battery') {
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb8e070, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 }));
+    spr.scale.setScalar(0.35); spr.position.y = 0.06; g.add(spr);
+  }
+  const pk = { kind, f, x, z, g, taken: false };
+  g.traverse(o => { o.userData = { type: 'pickup', pk }; });
+  scene.add(g); interactables.push(g); pickups.push(pk);
+  return pk;
+}
+(() => {
+  const keyset = new Set(keyCells.map(k => key(...k)));
+  for (let f = 0; f < NF; f++) {
+    const cands = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (G[f][r][c] !== '.' || stairAt(r, c) || keyset.has(key(f, r, c))) continue;
+      if (f === playerStart[0] && Math.abs(r - playerStart[1]) + Math.abs(c - playerStart[2]) < 2) continue;
+      cands.push([r, c]);
+    }
+    cands.sort(() => Math.random() - 0.5);
+    const kinds = ['battery', 'battery', 'battery', 'bottle', 'bottle', 'bottle', 'can', 'can', 'can', 'book', 'book'];
+    kinds.forEach((kind, i) => { const [r, c] = cands[i]; addPickup(kind, f, cx(c) + rnd(-0.7, 0.7), cz(r) + rnd(-0.7, 0.7)); });
+  }
+  // something to throw right at the start
+  addPickup('can', playerStart[0], cx(playerStart[2]) + 0.9, cz(playerStart[1]) + 0.3);
+})();
+
 // distance culling: props far away are lost in the fog anyway, so don't draw them (big win on phones)
 const CULL_DIST = isTouch ? 26 : 32;
 const cullables = scene.children.filter(o => {
@@ -682,8 +754,8 @@ function cullProps(dt) {
 }
 
 // a fixed pool of point lights that follows you around, so the light count never changes
-const LIGHT_POOL = isTouch ? 6 : 9;
-const lightPool = Array.from({ length: LIGHT_POOL }, () => { const l = new THREE.PointLight(0xff9a48, 0, 11, 1.8); scene.add(l); return l; });
+const LIGHT_POOL = isTouch ? 6 : 10;
+const lightPool = Array.from({ length: LIGHT_POOL }, () => { const l = new THREE.PointLight(0xffa860, 0, 14, 1.6); scene.add(l); return l; });
 
 // ============================================================ collision / sight / paths
 const stairBoxCache = new Map();
@@ -795,8 +867,9 @@ const P = {
   pos: new THREE.Vector3(cx(playerStart[2]), 0, cz(playerStart[1])), f: playerStart[0], y: fy(playerStart[0]),
   yaw: Math.PI, pitch: 0, crouch: false, stamina: 1, eye: 1.65, bob: 0,
   stepAcc: 0, cell: -1, light: true, hidden: null, keys: 0, noise: 0,
+  battery: 1, batteryWarned: false, holding: null, lean: 0, leanOff: 0,
 };
-const flashlight = new THREE.SpotLight(0xfff1d6, 45, 26, 0.48, 0.45, 1.4);
+const flashlight = new THREE.SpotLight(0xfff1d6, FLASH, 30, 0.55, 0.45, 1.2);
 flashlight.position.set(0.18, -0.15, 0.05);
 flashlight.castShadow = true;
 flashlight.shadow.mapSize.set(isTouch ? 512 : 1024, isTouch ? 512 : 1024);
@@ -848,19 +921,58 @@ const touch = { mx: 0, my: 0, run: false };
 addEventListener('keydown', e => {
   keysDown.add(e.code);
   if (state !== 'playing') return;
-  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyE' && !e.repeat) usePress();
+  if (e.code === 'KeyG' && !e.repeat) throwItem();
   if (e.code === 'KeyF') toggleLight();
   if (e.code === 'KeyC' || e.code === 'ControlLeft') P.crouch = !P.crouch;
   if (e.code === 'KeyM') { $('minimap').classList.toggle('off'); $('floorLabel').classList.toggle('off'); }
 });
-addEventListener('keyup', e => keysDown.delete(e.code));
+addEventListener('keyup', e => { keysDown.delete(e.code); if (e.code === 'KeyE') useRelease(); });
+addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (state !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
   look(e.movementX * 0.0022, e.movementY * 0.0022);
 });
 addEventListener('mousedown', e => {
-  if (state === 'playing' && document.pointerLockElement === renderer.domElement && e.button === 0) interact();
+  if (state !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) usePress();
+  if (e.button === 2) throwItem();
 });
+addEventListener('mouseup', e => { if (e.button === 0) useRelease(); });
+
+// tap USE on a closed door to open it; hold it to press your ear against the door
+let useHold = null, listening = null;
+function usePress() {
+  if (state !== 'playing') return;
+  if (focus && focus.type === 'door' && !focus.door.open) { useHold = { door: focus.door, t: time }; return; }
+  interact();
+}
+function useRelease() {
+  if (!useHold) return;
+  const h = useHold; useHold = null;
+  if (listening) { stopListening(); return; }
+  if (state === 'playing' && focus && focus.type === 'door' && focus.door === h.door) interact();
+}
+function startListening(d) {
+  listening = d; sound.setListening(true);
+  $('listen').classList.remove('hidden');
+}
+function stopListening() {
+  if (!listening) return;
+  listening = null; sound.setListening(false);
+  $('listen').classList.add('hidden');
+}
+function listenReadout(d) {
+  if (L.f !== d.f) return [L.f > d.f ? 'Footsteps on the floor above…' : 'Something moves below you…', false];
+  const dd = Math.hypot(L.pos.x - d.x, L.pos.z - d.z);
+  const n = d.dir === 'h' ? [0, 1] : [1, 0];
+  const side = (x, z) => Math.sign((x - d.x) * n[0] + (z - d.z) * n[1]);
+  const farSide = side(L.pos.x, L.pos.z) !== side(P.pos.x, P.pos.z);
+  if (dd < 3.5) return farSide ? ['She is right behind this door.', true] : ['…the breathing isn\'t coming from the door. It\'s behind YOU.', true];
+  if (dd < 9) return [farSide ? 'Slow, dragging footsteps. Close.' : 'Footsteps… on your side of the door.', farSide ? false : true];
+  if (dd < 16) return ['Faint shuffling, somewhere beyond…', false];
+  return ['Silence.', false];
+}
 function look(dx, dy) {
   P.yaw -= dx; P.pitch = clamp(P.pitch - dy, -1.35, 1.35);
   if (P.hidden) {
@@ -872,6 +984,7 @@ function look(dx, dy) {
 
 function toggleLight() {
   if (P.hidden) return;
+  if (!P.light && P.battery <= 0) { sound.click(); toast('The battery is dead. Find another one.', 2); return; }
   P.light = !P.light; sound.click();
   flashlight.visible = P.light;
 }
@@ -931,7 +1044,8 @@ if (isTouch) {
   };
   area.addEventListener('touchend', end); area.addEventListener('touchcancel', end);
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', e => { e.preventDefault(); down(); }); if (up) b.addEventListener('touchend', e => { e.preventDefault(); up(); }); };
-  btn('tUse', () => state === 'playing' && interact());
+  btn('tUse', () => usePress(), () => useRelease());
+  btn('tThrow', () => throwItem());
   btn('tLight', () => state === 'playing' && toggleLight());
   btn('tCrouch', () => { P.crouch = !P.crouch; });
   btn('tRun', () => touch.run = true, () => touch.run = false);
@@ -981,9 +1095,102 @@ function interact() {
       sound.click(); setTimeout(() => sound.whisper(sound.fx, 0.5), 400);
       toast('You lift the receiver… someone is breathing on the line.', 3.5);
     } else toast('The line is dead.', 2);
+  } else if (f.type === 'pickup') {
+    const pk = f.pk;
+    if (pk.kind === 'battery') {
+      pk.taken = true; scene.remove(pk.g); sound.pickup();
+      P.battery = Math.min(1, P.battery + 0.5); P.batteryWarned = false;
+      toast('Fresh battery. Your flashlight brightens.', 2.5);
+      if (!P.light) { P.light = true; flashlight.visible = true; }
+    } else {
+      if (P.holding) addPickup(P.holding, P.f, P.pos.x + rnd(-0.2, 0.2), P.pos.z + rnd(-0.2, 0.2), P.y);
+      pk.taken = true; scene.remove(pk.g); sound.pickup();
+      setHeld(pk.kind);
+      toast(`You picked up a ${ITEM_NAMES[pk.kind]}. ${isTouch ? 'Tap THROW' : 'Press G or right-click'} to throw it and lure her away.`, 3.5);
+    }
   } else if (f.type === 'exit') {
     if (P.keys < KEYS_NEEDED) { sound.locked(); makeNoise(exitDoor.x, exitDoor.z, 6, 'door', 0); toast(`Locked tight. ${KEYS_NEEDED - P.keys} padlock${KEYS_NEEDED - P.keys > 1 ? 's' : ''} remain.`, 3); }
     else win();
+  }
+}
+
+const held = new THREE.Group(); held.position.set(0.24, -0.24, -0.45); camera.add(held);
+function setHeld(kind) {
+  P.holding = kind;
+  held.clear();
+  if (!kind) return;
+  const m = makeItemMesh(kind); m.scale.setScalar(kind === 'book' ? 0.9 : 1.1); m.rotation.set(0.3, 0.6, -0.2); held.add(m);
+}
+function throwItem() {
+  if (state !== 'playing' || !P.holding || P.hidden) return;
+  const kind = P.holding; setHeld(null);
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const mesh = makeItemMesh(kind); scene.add(mesh);
+  const pos = camera.position.clone().addScaledVector(dir, 0.35);
+  mesh.position.copy(pos);
+  projectiles.push({ kind, mesh, pos, vel: dir.multiplyScalar(11).add(new THREE.Vector3(0, 2, 0)), bounces: 0, life: 6, spin: new THREE.Vector3(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)) });
+  sound.swish();
+}
+const levelOf = y => clamp(y >= FH - 0.15 ? 1 : 0, 0, NF - 1);
+function solidAt(f, x, z, y) {
+  const [r, c] = cellOf(x, z);
+  if (stairAt(r, c)) return false;
+  const t = ch(f, r, c), boxes = cellBoxes(f, r, c);
+  if (!boxes.length) return false;
+  const h = '#ED'.includes(t) ? 99 : t === 'W' ? 2.3 : 1.1;
+  if (y - fy(f) > h) return false;
+  return boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
+}
+function impact(p, strength) {
+  const f = levelOf(p.pos.y), { x, y, z } = p.pos;
+  if (p.kind === 'bottle') {
+    sound.oneShot(x, y, z, d => sound.crash(0.8, d)); makeNoise(x, z, 22, 'throw', f);
+    const shards = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshStandardMaterial({ map: glassTex, transparent: true, roughness: 0.05, metalness: 0.6, depthWrite: false }));
+    shards.rotation.x = -Math.PI / 2; shards.position.set(x, groundAt(x, z, f).y + 0.007, z); scene.add(shards);
+    p.done = true; scene.remove(p.mesh); return;
+  }
+  if (p.bounces > 4 || strength < 1.5) return;
+  p.bounces++;
+  const first = p.bounces === 1;
+  if (p.kind === 'can') { sound.oneShot(x, y, z, d => sound.canClang(d, first ? 0.7 : 0.35)); makeNoise(x, z, first ? 15 : 8, 'throw', f); }
+  else if (first) { sound.oneShot(x, y, z, d => sound.thud(d, 0.8)); makeNoise(x, z, 11, 'throw', f); }
+}
+function settle(p) {
+  p.done = true; scene.remove(p.mesh);
+  if (p.kind !== 'bottle') addPickup(p.kind, levelOf(p.pos.y), p.pos.x, p.pos.z, p.pos.y - 0.04);
+}
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i]; p.life -= dt;
+    const sub = 3, h = dt / sub;
+    for (let s = 0; s < sub && !p.done; s++) {
+      p.vel.y -= 9.8 * h;
+      const lvl = levelOf(p.pos.y);
+      const nx = p.pos.x + p.vel.x * h, nz = p.pos.z + p.vel.z * h; let ny = p.pos.y + p.vel.y * h;
+      if (solidAt(lvl, nx, nz, ny)) {
+        const hitX = solidAt(lvl, nx, p.pos.z, ny), hitZ = solidAt(lvl, p.pos.x, nz, ny);
+        const sp = Math.hypot(p.vel.x, p.vel.z);
+        if (hitX || !hitZ) p.vel.x *= -0.35;
+        if (hitZ || !hitX) p.vel.z *= -0.35;
+        impact(p, sp);
+        continue;
+      }
+      p.pos.x = nx; p.pos.z = nz;
+      const ceil = fy(lvl) + H - 0.05;
+      if (ny > ceil && !stairAt(...cellOf(nx, nz))) { ny = ceil; p.vel.y = -Math.abs(p.vel.y) * 0.3; }
+      const gy = groundAt(nx, nz, lvl).y + 0.04;
+      if (ny <= gy) {
+        ny = gy; const vy = -p.vel.y;
+        if (vy > 1.2) impact(p, vy);
+        p.vel.y = vy * 0.3; p.vel.x *= 0.55; p.vel.z *= 0.55;
+        if (!p.done && Math.hypot(p.vel.x, p.vel.z) < 0.25 && p.vel.y < 0.6) { p.pos.y = ny; settle(p); }
+      }
+      if (!p.done) p.pos.y = ny;
+    }
+    if (!p.done && p.life <= 0) settle(p);
+    if (p.done) { projectiles.splice(i, 1); continue; }
+    p.mesh.position.copy(p.pos);
+    p.mesh.rotation.x += p.spin.x * dt; p.mesh.rotation.y += p.spin.y * dt; p.mesh.rotation.z += p.spin.z * dt;
   }
 }
 
@@ -1015,7 +1222,7 @@ function playPiano(pi, deliberate) {
 }
 
 function makeNoise(x, z, radius, kind, f = P.f) {
-  if (kind !== 'lure' && kind !== 'world') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
+  if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
   if (state !== 'playing') return;
   const d = Math.hypot(x - L.pos.x, z - L.pos.z, fy(f) - L.y);
   // sound carries through floors, but much weaker
@@ -1036,19 +1243,27 @@ const pathTo = (f, x, z) => bfs(nodeAt(L.pos.x, L.pos.z, L.f), nodeAt(x, z, f));
 
 function canSeePlayer() {
   if (P.hidden || P.f !== L.f || Math.abs(P.y - L.y) > 1.6) return false;
-  const dx = P.pos.x - L.pos.x, dz = P.pos.z - L.pos.z, d = Math.hypot(dx, dz);
   let range = P.light ? 15 : 8.5;
   if (P.crouch) range *= 0.75;
-  if (d > range) return false;
-  const dot = (dx * Math.sin(L.facing) + dz * Math.cos(L.facing)) / (d || 1);
-  let lit = false;
-  if (P.light && d < 13) {
-    const v = new THREE.Vector3(); camera.getWorldDirection(v);
-    const to = new THREE.Vector3(L.pos.x - P.pos.x, L.y + 1.5 - camera.position.y, L.pos.z - P.pos.z).normalize();
-    lit = v.dot(to) > 0.92;
+  const sees = (px, pz, rng) => {
+    const dx = px - L.pos.x, dz = pz - L.pos.z, d = Math.hypot(dx, dz);
+    if (d > rng) return false;
+    const dot = (dx * Math.sin(L.facing) + dz * Math.cos(L.facing)) / (d || 1);
+    let lit = false;
+    if (P.light && d < 13) {
+      const v = new THREE.Vector3(); camera.getWorldDirection(v);
+      const to = new THREE.Vector3(L.pos.x - px, L.y + 1.5 - camera.position.y, L.pos.z - pz).normalize();
+      lit = v.dot(to) > 0.92;
+    }
+    if (d > 2.8 && dot < 0.3 && !lit) return false;
+    return los(P.f, L.pos.x, L.pos.z, px, pz);
+  };
+  if (sees(P.pos.x, P.pos.z, range)) return true;
+  if (Math.abs(P.leanOff) > 0.2) {
+    const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+    return sees(P.pos.x + rx * P.leanOff, P.pos.z + rz * P.leanOff, range * 0.6);
   }
-  if (d > 2.8 && dot < 0.3 && !lit) return false;
-  return los(P.f, L.pos.x, L.pos.z, P.pos.x, P.pos.z);
+  return false;
 }
 
 function pickWander() {
@@ -1177,7 +1392,8 @@ function promptText(f) {
   if (!f) return '';
   const k = isTouch ? 'USE' : 'E';
   switch (f.type) {
-    case 'door': return `[${k}] ${f.door.open ? 'Close' : 'Open'} door`;
+    case 'door': return f.door.open ? `[${k}] Close door` : (listening ? '' : `[${k}] Open door  ·  hold to listen`);
+    case 'pickup': return f.pk.kind === 'battery' ? `[${k}] Take battery` : `[${k}] Pick up ${ITEM_NAMES[f.pk.kind]}${P.holding ? ' (swap)' : ''}`;
     case 'key': return `[${k}] Take key`;
     case 'wardrobe': return `[${k}] Hide in wardrobe`;
     case 'unhide': return `[${k}] Leave wardrobe`;
@@ -1225,7 +1441,25 @@ const fwd = new THREE.Vector3();
 let hbT = 0, ambT = 15;
 const storm = { next: 9999, t: -1 };
 
+function pointBlocked(f, x, z, rad) {
+  const [r0, c0] = cellOf(x, z);
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) for (const b of cellBoxes(f, r, c)) {
+    const qx = clamp(x, b[0], b[1]), qz = clamp(z, b[2], b[3]);
+    if ((x - qx) ** 2 + (z - qz) ** 2 < rad * rad) return true;
+  }
+  return false;
+}
+
+function updateBattery(dt) {
+  if (!P.light || P.hidden) return;
+  P.battery = Math.max(0, P.battery - dt / 170);
+  if (P.battery < 0.2 && !P.batteryWarned) { P.batteryWarned = true; toast('Your flashlight is fading… find a battery.', 3, true); }
+  if (P.battery <= 0) { P.light = false; flashlight.visible = false; sound.click(); toast('The flashlight dies. Darkness.', 3, true); }
+}
+
 function updatePlayer(dt) {
+  if (useHold && !listening && time - useHold.t > 0.35) startListening(useHold.door);
+  updateBattery(dt);
   if (P.hidden) {
     const w = P.hidden.w;
     camera.position.set(w.x + w.dc * 0.15, fy(w.f) + 1.55, w.z + w.dr * 0.15);
@@ -1255,6 +1489,7 @@ function updatePlayer(dt) {
   if (g.f !== P.f) toast(FLOORS[g.f].name, 1.5);
   P.y = g.y; P.f = g.f;
   const moved = Math.hypot(P.pos.x - ox, P.pos.z - oz);
+  if (listening && (moved > 0.02 || listening.open)) stopListening();
   const [r, c] = cellOf(P.pos.x, P.pos.z), cell = onStairs ? '^' : ch(P.f, r, c);
 
   // footsteps (stairs creak a little; puddles splash)
@@ -1317,8 +1552,15 @@ function updatePlayer(dt) {
   const eyeT = P.crouch ? 1.0 : 1.65; P.eye += (eyeT - P.eye) * Math.min(1, dt * 8);
   if (moving) P.bob += moved * (running ? 4.2 : 5.2);
   const bobA = running ? 0.06 : P.crouch ? 0.015 : 0.035;
-  camera.position.set(P.pos.x, P.y + P.eye + Math.sin(P.bob) * bobA, P.pos.z);
-  camera.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * 0.5) * bobA * 0.25);
+  // peek: lean the head sideways, but never into a wall
+  const leanT = (keysDown.has('KeyR') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0);
+  P.lean += (leanT - P.lean) * Math.min(1, dt * 8);
+  const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let amt = P.lean * 0.55;
+  for (let i = 0; i < 6 && Math.abs(amt) > 0.01; i++) { if (!pointBlocked(P.f, P.pos.x + rx * amt, P.pos.z + rz * amt, 0.14)) break; amt *= 0.6; }
+  P.leanOff = amt;
+  camera.position.set(P.pos.x + rx * amt, P.y + P.eye + Math.sin(P.bob) * bobA - Math.abs(amt) * 0.12, P.pos.z + rz * amt);
+  camera.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * 0.5) * bobA * 0.25 - amt * 0.35);
 }
 
 let lightSortT = 0, activeLamps = [];
@@ -1366,6 +1608,8 @@ function updateWorld(dt) {
   }
   for (const a of armors) { a.wob *= 1 - dt * 1.5; a.body.rotation.z = Math.sin(time * 18) * 0.12 * a.wob; a.body.rotation.x = Math.cos(time * 14) * 0.06 * a.wob; }
   for (const h of chimes) { h.swing *= 1 - dt * 0.8; h.tubes.forEach((t, i) => { t.rotation.x = Math.sin(time * 6 + i) * 0.35 * h.swing; t.rotation.z = Math.cos(time * 5 + i * 2) * 0.35 * h.swing; }); }
+  updateProjectiles(dt);
+  for (const pk of pickups) if (!pk.taken && pk.kind === 'battery') pk.g.rotation.y += dt * 1.2;
   for (const kk of keyItems) if (!kk.taken) { kk.g.rotation.y += dt * 1.5; kk.g.position.y = fy(kk.f) + 0.38 + Math.sin(time * 2 + kk.x) * 0.03; }
 
   // lamps flicker (violently near her); the nearest ones get the real lights
@@ -1391,7 +1635,12 @@ function updateWorld(dt) {
     pl.position.set(l.x, l.y, l.z); pl.distance = l.dist; pl.intensity = l.base * l.flick;
   });
 
-  if (P.light && !P.hidden) flashlight.intensity = ladyDist() < 7 && Math.random() < 0.25 ? rnd(0, 20) : 45;
+  if (P.light && !P.hidden) {
+    const bat = clamp(P.battery / 0.3, 0, 1), base = FLASH * (0.3 + 0.7 * bat);
+    const flick = (ladyDist() < 7 && Math.random() < 0.25) || (P.battery < 0.12 && Math.random() < 0.12);
+    flashlight.intensity = flick ? rnd(0, base * 0.4) : base;
+    flashlight.distance = 16 + 14 * bat;
+  }
   if (exitDoor.opening) {
     exitDoor.halves.forEach((h, i) => { h.rotation.y += ((i ? -1 : 1) * 1.6 - h.rotation.y) * dt * 1.2; });
     exitDoor.light.intensity = Math.min(60, exitDoor.light.intensity + dt * 30);
@@ -1406,7 +1655,7 @@ function updateWorld(dt) {
     flash = (t < 0.08 ? 1 : 0) + (t > 0.18 && t < 0.24 ? 0.7 : 0) + (t > 0.3 && t < 0.6 ? (0.6 - t) * 1.5 : 0);
     if (t > 0.7) storm.t = -1;
   }
-  hemi.intensity = 0.35 + flash * 2.2;
+  hemi.intensity = HEMI + flash * 2.5;
   windowMat.emissiveIntensity = 0.25 + flash * 8;
 }
 
@@ -1515,6 +1764,7 @@ function drawMinimap() {
   bottles.forEach(b => !b.kicked && seen(b) && dot(b, '#5fae5a'));
   vases.forEach(v => !v.broken && seen(v) && dot(v, '#c8d4ee'));
   toys.forEach(t => seen(t) && dot(t, '#e0c040', 2.5));
+  pickups.forEach(pk => !pk.taken && seen(pk) && dot(pk, pk.kind === 'battery' ? '#9fe070' : '#8a8a8a', pk.kind === 'battery' ? 3 : 2));
   for (const lu of lures) if (lu.f === f && time < lu.until) {
     mmx.strokeStyle = `rgba(255,210,120,${1 - (time % 1)})`; mmx.lineWidth = 1;
     mmx.beginPath(); mmx.arc(tx(lu.x), tz(lu.z), 2 + (time % 1) * 8, 0, Math.PI * 2); mmx.stroke();
@@ -1556,13 +1806,22 @@ function updateHud(dt) {
   $('noiseFill').style.width = (P.noise * 100) + '%';
   $('noiseFill').style.background = P.noise > 0.6 ? '#d4302a' : P.noise > 0.3 ? '#d49a2a' : '#8a8a8a';
   $('stamFill').style.width = (P.stamina * 100) + '%';
+  $('batFill').style.width = (P.battery * 100) + '%';
+  $('batFill').style.background = P.battery < 0.2 ? '#c8402a' : '#d8c070';
+  $('holding').textContent = P.holding ? `HOLDING: ${ITEM_NAMES[P.holding].toUpperCase()}  ·  ${isTouch ? 'TAP THROW' : 'G / RIGHT-CLICK TO THROW'}` : '';
+  if (isTouch) $('tThrow').classList.toggle('hidden', !P.holding);
+  if (listening) {
+    const [txt, danger] = listenReadout(listening);
+    $('listenText').textContent = txt; $('listen').classList.toggle('danger', danger);
+  }
   $('stance').textContent = P.hidden ? 'HIDDEN' : P.crouch ? 'SNEAKING' : 'WALKING';
   focus = state === 'playing' ? findFocus() : null;
+  if (listening && (!focus || focus.door !== listening)) stopListening();
   const pt = promptText(focus), pe = $('prompt');
   pe.textContent = pt; pe.style.opacity = pt ? 1 : 0;
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('toast').classList.remove('show'); }
   const d = ladyDist();
-  $('vignette').style.opacity = state === 'playing' ? clamp(0.55 + (1 - d / 10) * 0.45 + (L.state === 'chase' ? 0.2 : 0), 0.55, 1) : 0.7;
+  $('vignette').style.opacity = state === 'playing' ? clamp(0.3 + (1 - d / 10) * 0.5 + (L.state === 'chase' ? 0.25 : 0), 0.3, 1) : 0.5;
 }
 
 function loop() {
@@ -1596,5 +1855,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
-  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); } } };
+window.__game = { pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

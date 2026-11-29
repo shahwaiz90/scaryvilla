@@ -26,6 +26,10 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - **Grandfather clocks** chime now and then.
   - **Telephones** ring out of nowhere, and she comes to answer. Get there first and pick it up.
 - **Lures:** wind up a **gramophone** or a **music box** and it plays for a while, drawing her to it while you sneak somewhere else.
+- **Throw things:** pick up bottles, tin cans and books (E) and throw them (G or right-click, THROW on phones). She goes to where they land: bottles shatter loudly, cans clatter and bounce, books thud. Cans and books can be picked up again.
+- **Listen at doors:** hold E (or hold USE) at a closed door to press your ear against it. The world goes muffled, her sounds get louder, and a line of text tells you how close she is, and which side of the door she's on.
+- **Peek:** hold Q or R to lean around corners. Only your head shows, so she has to be closer to spot you.
+- **Flashlight battery:** your light drains over about three minutes, then dims, flickers and dies. Batteries (glowing green dots on the mini map) top it up.
 - When she hears you, she whispers or hisses and comes to check, taking the stairs if she has to. If she **sees** you, she screams and chases you.
 - Your **flashlight** helps you see, but she can spot it from much farther away.
 - **Wardrobes** let you hide. If she watched you get in, she'll drag you out.
@@ -39,8 +43,10 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - `js/audio.js`: all the procedural sound effects.
 - `js/textures.js`: wallpaper, floor, wood and paintings, all drawn with canvas.
 - `assets/ghosts-hooded-horror-woman.glb`: the ghost model (rigged, with a run animation).
+- `assets/textures/`: 1K photo textures (colour, surface detail and roughness maps).
 
 ## Credits
+- Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 To use a different model, replace the `.glb` in `assets/` and update `LADY_MODEL` in `js/main.js`. The game scales it to about 1.9 m and plays its first animation clip. Only use models whose licence allows it, and credit the author.

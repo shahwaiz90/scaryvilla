@@ -10,7 +10,9 @@ export class Sound {
     this.master = C.createGain(); this.master.gain.value = 0.9;
     const comp = C.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4;
-    this.master.connect(comp); comp.connect(C.destination);
+    // 'muffle' lowpass is used while you press your ear to a door
+    this.muffle = C.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000;
+    this.master.connect(this.muffle); this.muffle.connect(comp); comp.connect(C.destination); this.comp = comp;
 
     this.verb = C.createConvolver(); this.verb.buffer = this._impulse(3.2, 2.4);
     this.verbIn = C.createGain(); this.verbIn.gain.value = 0.45;
@@ -28,6 +30,8 @@ export class Sound {
     this.distCurve = new Float32Array(1024).map((_, i) => { const x = i / 512 - 1; return Math.tanh(x * 4); });
 
     this.ladyP = this.panner(0, 1.6, 0);
+    this.ladyListen = C.createGain(); this.ladyListen.gain.value = 0;
+    this.ladyP.connect(this.ladyListen); this.ladyListen.connect(comp);
     this._ambience();
     this.ready = true;
   }
@@ -131,18 +135,18 @@ export class Sound {
     o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
   }
 
-  crash(vol = 0.9) {
+  crash(vol = 0.9, dest = this.fx) {
     const t = this.now, n = this.noise(), hp = this._filt('highpass', 1600), g = this._gain();
     this.env(g.gain, t, 0.005, vol, 0.6);
-    n.connect(hp); hp.connect(g); g.connect(this.fx); n.start(t); n.stop(t + 0.8);
+    n.connect(hp); hp.connect(g); g.connect(dest); n.start(t); n.stop(t + 0.8);
     for (let i = 0; i < 9; i++) {
       const st = t + rnd(0, 0.25), o = this._osc('sine', rnd(2200, 6500)), og = this._gain();
       this.env(og.gain, st, 0.002, vol * 0.15, rnd(0.2, 0.7));
-      o.connect(og); og.connect(this.fx); o.start(st); o.stop(st + 0.9);
+      o.connect(og); og.connect(dest); o.start(st); o.stop(st + 0.9);
     }
     const o = this._osc('sine', 90), g2 = this._gain();
     o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
-    this.env(g2.gain, t, 0.003, vol * 0.8, 0.25); o.connect(g2); g2.connect(this.fx); o.start(t); o.stop(t + 0.4);
+    this.env(g2.gain, t, 0.003, vol * 0.8, 0.25); o.connect(g2); g2.connect(dest); o.start(t); o.stop(t + 0.4);
   }
 
   click() {
@@ -338,6 +342,47 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.6); g.gain.exponentialRampToValueAtTime(vol * 0.7, t + 1.0);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5);
     n.connect(lp); lp.connect(g); g.connect(this.dry); g.connect(this.verbIn); n.start(t); n.stop(t + 4.6);
+  }
+
+  // ---------- thrown objects ----------
+  oneShot(x, y, z, fn, ms = 3000) { const p = this.panner(x, y, z); fn(p); setTimeout(() => p.disconnect(), ms); }
+
+  canClang(dest, vol = 0.6) {
+    const t = this.now;
+    [rnd(700, 900), rnd(1700, 2100), rnd(3100, 3600)].forEach((f, k) => {
+      const o = this._osc('sine', f), g = this._gain();
+      this.env(g.gain, t, 0.001, vol * (0.3 - k * 0.07), rnd(0.15, 0.4));
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.5);
+    });
+    const n = this.noise(), bp = this._filt('bandpass', 2500, 2), ng = this._gain();
+    this.env(ng.gain, t, 0.001, vol * 0.4, 0.05); n.connect(bp); bp.connect(ng); ng.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.1);
+  }
+
+  thud(dest, vol = 0.7) {
+    const t = this.now, o = this._osc('sine', 120), g = this._gain();
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+    this.env(g.gain, t, 0.003, vol, 0.18); o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.3);
+    const n = this.noise(), lp = this._filt('lowpass', 900), ng = this._gain();
+    this.env(ng.gain, t, 0.002, vol * 0.6, 0.08); n.connect(lp); lp.connect(ng); ng.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.15);
+  }
+
+  swish() {
+    const t = this.now, n = this.noise(), bp = this._filt('bandpass', 1200, 1), g = this._gain();
+    bp.frequency.exponentialRampToValueAtTime(400, t + 0.2);
+    this.env(g.gain, t, 0.03, 0.12, 0.15); n.connect(bp); bp.connect(g); g.connect(this.fx); n.start(t, rnd(0, 1)); n.stop(t + 0.25);
+  }
+
+  pickup() {
+    const t = this.now, o = this._osc('triangle', 520), g = this._gain();
+    o.frequency.exponentialRampToValueAtTime(780, t + 0.06);
+    this.env(g.gain, t, 0.003, 0.12, 0.1); o.connect(g); g.connect(this.fx); o.start(t); o.stop(t + 0.15);
+  }
+
+  // ear to the door: muffle the world, bring her sounds forward
+  setListening(on) {
+    if (!this.ready) return;
+    this.muffle.frequency.setTargetAtTime(on ? 700 : 20000, this.now, 0.15);
+    this.ladyListen.gain.setTargetAtTime(on ? 2.2 : 0, this.now, 0.15);
   }
 
   // ---------- the lady ----------
