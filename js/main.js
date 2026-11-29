@@ -1346,7 +1346,8 @@ function hintText() {
   const ang = Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz);   // + = to your right
   const dir = Math.abs(ang) < 0.5 ? 'ahead of you' : Math.abs(ang) > 2.6 ? 'behind you' : ang > 0 ? 'to your right' : 'to your left';
   const floor = L.f === P.f ? '' : L.f > P.f ? 'upstairs, ' : 'downstairs, ';
-  return { text: `She is ${floor}${Math.round(d)} m away, ${dir}.`, ang, near: d < 8 && L.f === P.f };
+  const up = (L.ceil || 0) > 0.5 ? ' She is crawling on the ceiling.' : '';
+  return { text: `She is ${floor}${Math.round(d)} m away, ${dir}.${up}`, ang, near: d < 8 && L.f === P.f };
 }
 
 $('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'playing'; lockPointer(); });
@@ -1676,6 +1677,27 @@ function followPath(speed, dt) {
   return true;
 }
 
+// now and then she climbs the walls and crawls upside down along the ceiling
+function updateCeiling(dt, dist) {
+  L.ceil = L.ceil || 0;
+  L.ceilT = (L.ceilT ?? rnd(12, 25)) - dt;
+  const onStairs = !!stairAt(...cellOf(L.pos.x, L.pos.z));
+  if (L.ceilT <= 0) {
+    if (L.onCeil) { L.onCeil = false; L.ceilT = rnd(15, 35); }
+    else if (!onStairs && Math.random() < (L.state === 'chase' ? 0.4 : 0.65)) {
+      L.onCeil = true; L.ceilT = rnd(7, 14);
+      sound.oneShot(L.pos.x, L.y + 2, L.pos.z, d => sound.creak(0.45, d, true));
+      if (dist < 12 && L.f === P.f) setTimeout(() => state === 'playing' && toast('…something is scratching across the ceiling.', 2.5, true), 400);
+    } else L.ceilT = rnd(8, 15);
+  }
+  if (onStairs) L.onCeil = false;                       // no ceiling over the stairwell
+  if (L.onCeil && L.state === 'chase' && dist < 2.6 && L.f === P.f) {
+    L.onCeil = false; L.ceilT = rnd(15, 30);           // she drops down right in front of you
+    sound.hiss(); toast('She drops from the ceiling!', 1.5, true);
+  }
+  L.ceil += ((L.onCeil ? 1 : 0) - L.ceil) * Math.min(1, dt * (L.onCeil ? 2.2 : 7));
+}
+
 function updateLady(dt) {
   if (L.grace > 0) L.grace -= dt;
   const sees = L.grace <= 0 && canSeePlayer();
@@ -1737,8 +1759,12 @@ function updateLady(dt) {
       L.voiceT = rnd(6, 12);
     }
   }
-  if (L.stepAcc > (L.state === 'chase' ? 0.9 : 0.7)) { L.stepAcc = 0; sound.shuffle(L.state === 'chase' ? 0.45 : 0.25); }
-  if (!P.hidden && L.f === P.f && Math.abs(L.y - P.y) < 1 && Math.hypot(P.pos.x - L.pos.x, P.pos.z - L.pos.z) < 0.95 && L.grace <= 0) caught();
+  updateCeiling(dt, dist);
+  if (L.stepAcc > (L.state === 'chase' ? 0.9 : 0.7)) {
+    L.stepAcc = 0;
+    if (L.ceil > 0.5) sound.crunch(0.18, sound.ladyP); else sound.shuffle(L.state === 'chase' ? 0.45 : 0.25);
+  }
+  if (!P.hidden && L.ceil < 0.3 && L.f === P.f && Math.abs(L.y - P.y) < 1 && Math.hypot(P.pos.x - L.pos.x, P.pos.z - L.pos.z) < 0.95 && L.grace <= 0) caught();
 }
 
 // ============================================================ HUD
@@ -2052,7 +2078,7 @@ function render3dLady(dt) {
   if (state === 'dead') {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
     lady.root.position.set(camera.position.x + fwd.x * 0.5, camera.position.y - ladyModel.headY + Math.random() * 0.03, camera.position.z + fwd.z * 0.5);
-    lady.root.rotation.y = Math.atan2(-fwd.x, -fwd.z);
+    lady.root.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0); L.ceil = 0; L.onCeil = false;
     lady.root.visible = true;
     if (ladyModel.head) {
       lady.root.updateMatrixWorld(true);
@@ -2062,8 +2088,9 @@ function render3dLady(dt) {
       lady.root.position.y += camera.position.y + 0.12 - hp.y;
     }
   } else {
-    lady.root.position.set(L.pos.x, L.y, L.pos.z);
-    lady.root.rotation.y = L.facing;
+    const c = L.ceil || 0;
+    lady.root.position.set(L.pos.x, L.y + c * (H - 0.02), L.pos.z);
+    lady.root.rotation.set(0, L.facing, c * Math.PI);   // feet on the ceiling, head hanging down
     L.glitch -= dt;
     if (L.state === 'chase' && Math.random() < 0.01) L.glitch = 0.06;
     lady.root.visible = L.glitch <= 0;
@@ -2106,7 +2133,7 @@ function updateAudio(dt) {
   if (!sound.ready) return;
   camera.getWorldDirection(fwd);
   sound.setListener(camera.position, fwd);
-  sound.setPos(sound.ladyP, L.pos.x, L.y + 1.8, L.pos.z);
+  sound.setPos(sound.ladyP, L.pos.x, L.y + ((L.ceil || 0) > 0.5 ? H - 0.8 : 1.8), L.pos.z);
   const d = ladyDist();
   sound.setTension(state === 'playing' ? clamp(1 - d / 14, 0, 1) + (L.state === 'chase' ? 0.6 : 0) : 0);
   hbT -= dt;
