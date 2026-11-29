@@ -7,6 +7,7 @@ import { Sound } from './audio.js';
 import { buildLady } from './lady.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { PROP_MODELS, PROPS, PAINTINGS } from './props.js';
+import { CHAPTERS, STEPS, ITEMS, ENDINGS } from './story.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -71,7 +72,7 @@ function renderStore() {
 let storeReturn = 'start';
 function openStore(from) {
   storeReturn = from;
-  ['start', 'dead', 'won'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  ['start', 'dead', 'won', 'ending'].forEach(id => document.getElementById(id).classList.add('hidden'));
   renderStore(); document.getElementById('store').classList.remove('hidden');
 }
 document.querySelectorAll('.storeBtn').forEach(b => b.addEventListener('click', () => openStore(b.dataset.from)));
@@ -1283,10 +1284,12 @@ const touch = { mx: 0, my: 0, run: false };
 
 addEventListener('keydown', e => {
   keysDown.add(e.code);
+  if (state === 'reading' && overlay && !e.repeat && ['KeyE', 'Enter', 'Space', 'KeyJ', 'Escape'].includes(e.code)) { if (overlay !== 'journal' || e.code !== 'KeyE') closeOverlay(); return; }
   if (state !== 'playing') return;
   if (e.code === 'KeyE' && !e.repeat) usePress();
   if (e.code === 'KeyG' && !e.repeat) throwItem();
   if (e.code === 'KeyH' && !e.repeat) useHint();
+  if (e.code === 'KeyJ' && !e.repeat) openJournal();
   if (e.code === 'KeyN' && !e.repeat) { toggleSound(); toast(save.muted ? 'Sound off' : 'Sound on', 1.5); }
   if (e.code === 'KeyF') toggleLight();
   if (e.code === 'KeyC' || e.code === 'ControlLeft') P.crouch = !P.crouch;
@@ -1355,7 +1358,7 @@ function toggleLight() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement !== renderer.domElement && state === 'playing' && !isTouch) {
+  if (document.pointerLockElement !== renderer.domElement && state === 'playing' && !isTouch && performance.now() - overlayClosedAt > 600) {
     state = 'paused'; $('pause').classList.remove('hidden');
   }
 });
@@ -1365,7 +1368,7 @@ function lockPointer() {
   if (p && p.catch) p.catch(() => {});
 }
 
-$('startBtn').addEventListener('click', () => {
+function startGame(mode) {
   sound.init();
   if (sound.ctx.state === 'suspended') sound.ctx.resume();
   $('start').classList.add('hidden');
@@ -1373,11 +1376,20 @@ $('startBtn').addEventListener('click', () => {
   if (isTouch) $('touch').classList.remove('hidden');
   state = 'playing'; startTime = time;
   lockPointer();
-  toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5);
-  setTimeout(() => state === 'playing' && sound.hum(), 4000);
   storm.next = 6;
   applyLoadout();
-});
+  if (mode === 'story') { beginStory(save.storyCh || 1); return; }
+  toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5);
+  setTimeout(() => state === 'playing' && sound.hum(), 4000);
+}
+$('startBtn').addEventListener('click', () => startGame('endless'));
+$('storyBtn').addEventListener('click', () => startGame('story'));
+$('restartStory').addEventListener('click', e => { e.preventDefault(); save.storyCh = 1; persist(); startGame('story'); });
+(() => {
+  const ch = save.storyCh || 1, roman = ['I', 'II', 'III', 'IV', 'V'];
+  $('storyBtn').textContent = ch > 1 ? `Continue story · Chapter ${roman[ch - 1]}` : 'Story mode';
+  $('restartStory').classList.toggle('hidden', ch <= 1);
+})();
 function applyLoadout() {
   const used = [];
   if (owned('shoes')) P.quiet = 0.55;
@@ -1445,6 +1457,7 @@ if (isTouch) {
   btn('tUse', () => usePress(), () => useRelease());
   btn('tThrow', () => throwItem());
   btn('tHint', () => useHint());
+  btn('tJournal', () => openJournal());
   btn('tLight', () => state === 'playing' && toggleLight());
   btn('tCrouch', () => { P.crouch = !P.crouch; });
   btn('tRun', () => touch.run = true, () => touch.run = false);
@@ -1463,8 +1476,20 @@ function findFocus() {
 
 function interact() {
   const f = focus; if (!f) return;
+  if (f.type === 'story') { if (f.it.kind === 'note') readNote(f.it); else takeItem(f.it); return; }
+  if (f.type === 'circle') {
+    if (story.active && story.items.has('locket') && !story.ended) endingRest();
+    else if (story.active) toast('A circle of salt and candles. Something belongs here.', 2.5);
+    return;
+  }
   if (f.type === 'door') {
     const d = f.door;
+    if (d.storyLocked) {
+      if (story.items.has('nkey')) {
+        NURSERY_DOORS.forEach(k => { const dd = doors.get(key(...k)); if (dd) dd.storyLocked = false; });
+        sound.click(); toast('The nursery key turns in the lock.', 2.5);
+      } else { sound.locked(); toast('Locked. The nursery key must be somewhere in the house.', 2.5); return; }
+    }
     if (d === safeDoor) {
       const inside = inChapel();
       if (d.barred && !inside) { sound.locked(); toast('It is bolted from the inside.', 2); return; }
@@ -1518,6 +1543,11 @@ function interact() {
       toast(`You picked up a ${ITEM_NAMES[pk.kind]}. ${isTouch ? 'Tap THROW' : 'Press G or right-click'} to throw it and lure her away.`, 3.5);
     }
   } else if (f.type === 'exit') {
+    if (story.active) {
+      if (story.ch >= 5 && !story.ended) win();
+      else { sound.locked(); toast('The doors will not open. Not yet.', 2.5); }
+      return;
+    }
     if (P.keys < KEYS_NEEDED) { sound.locked(); makeNoise(exitDoor.x, exitDoor.z, 6, 'door', 0); toast(`Locked tight. ${KEYS_NEEDED - P.keys} padlock${KEYS_NEEDED - P.keys > 1 ? 's' : ''} remain.`, 3); }
     else win();
   }
@@ -1623,6 +1653,237 @@ function updateProjectiles(dt) {
   }
 }
 
+// ============================================================ story mode
+const story = { active: false, ch: 1, step: 0, t: 0, items: new Set(), notes: new Set(), meshes: new Map(), visited: new Set(), room: '', speedMul: 1, watch: 0, app: null, ended: false };
+const NURSERY_DOORS = [[1, 12, 6], [1, 16, 3]];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+let overlay = null;          // 'chapter' | 'reader' | 'journal'
+var overlayClosedAt = -1e9;
+let overlayDone = null;      // what happens when the open overlay closes
+
+const paperTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 170; const g = cv.getContext('2d');
+  g.fillStyle = '#d6c8a4'; g.fillRect(0, 0, 128, 170);
+  for (let i = 0; i < 8; i++) { const x = Math.random() * 128, y = Math.random() * 170, r = 10 + Math.random() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(120,90,50,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  g.strokeStyle = 'rgba(40,30,30,0.7)'; g.lineWidth = 1.2;
+  for (let y = 18; y < 160; y += 9) { g.beginPath(); let x = 12; g.moveTo(x, y); while (x < 112) { x += 3 + Math.random() * 5; g.lineTo(x, y + (Math.random() - 0.5) * 2.5); } g.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function spawnStoryItem(it) {
+  const [f, r, c, dx = 0, dz = 0, y = 0] = it.where;
+  const g = new THREE.Group(); g.position.set(cx(c) + dx, fy(f) + y, cz(r) + dz);
+  if (it.kind === 'note') {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.28), new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.9, side: THREE.DoubleSide }));
+    p.rotation.set(-Math.PI / 2, 0, rnd(-0.6, 0.6)); p.position.y = 0.005; g.add(p);
+  } else if (it.id === 'nkey') {
+    const iron = new THREE.MeshStandardMaterial({ color: 0x3a3836, metalness: 0.8, roughness: 0.45 });
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 18), iron); bow.position.x = -0.1; g.add(bow);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.17, 8), iron); shaft.rotation.z = Math.PI / 2; shaft.position.x = 0.02; g.add(shaft);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.005), new THREE.MeshStandardMaterial({ color: 0xc87a8a })); ribbon.position.set(-0.14, -0.04, 0); g.add(ribbon);
+    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), darkWood); stool.position.y = -0.21; g.add(stool);
+  } else {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd8a640, emissive: 0x5a3a08, metalness: 0.9, roughness: 0.3 });
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 20), gold); disc.position.y = 0.006; g.add(disc);
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.003, 4, 24), gold); chain.rotation.x = Math.PI / 2; chain.position.set(0.05, 0.003, 0); g.add(chain);
+  }
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: it.kind === 'note' ? 0xfff0d0 : 0xffd27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 }));
+  spr.scale.setScalar(0.5); spr.position.y = 0.08; g.add(spr);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), hitMat); hit.position.y = 0.1; g.add(hit);
+  g.traverse(o => { o.userData = { type: 'story', it }; });
+  scene.add(g); interactables.push(g); story.meshes.set(it.id, g);
+}
+
+function beginStory(ch) {
+  story.active = true; document.body.classList.add('story');
+  keyItems.forEach(k => { k.taken = true; scene.remove(k.g); });
+  ITEMS.filter(i => i.ch < ch).forEach(i => (i.kind === 'note' ? story.notes : story.items).add(i.id));
+  if (ch < 3) NURSERY_DOORS.forEach(k => { const d = doors.get(key(...k)); if (d) { d.open = false; d.target = 0; d.storyLocked = true; } });
+  // the circle in the chapel, where the locket must go
+  const room = ROOMS.find(rm => rm[5] === SAFE_ROOM.room);
+  if (room) {
+    const [f, r0, r1, c0, c1] = room, hit = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.6, 16), hitMat);
+    hit.position.set(cx((c0 + c1) / 2), fy(f) + 0.3, cz((r0 + r1) / 2)); hit.userData = { type: 'circle' };
+    scene.add(hit); interactables.push(hit);
+  }
+  story.step = STEPS.findIndex(s => s.ch === ch);
+  showChapter(ch);
+}
+
+function openOverlay(kind, done) {
+  overlay = kind; overlayDone = done || null; state = 'reading';
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function closeOverlay() {
+  if (!overlay) return;
+  ['chapterCard', 'reader', 'journal'].forEach(id => $(id).classList.add('hidden'));
+  overlay = null; state = 'playing'; overlayClosedAt = performance.now(); lockPointer();
+  const done = overlayDone; overlayDone = null; if (done) done();
+}
+['chapterGo', 'readerClose', 'journalClose'].forEach(id => $(id).addEventListener('click', e => { e.stopPropagation(); closeOverlay(); }));
+
+function showChapter(ch) {
+  story.ch = ch; save.storyCh = ch; persist();
+  const c = CHAPTERS[ch];
+  $('chapterNum').textContent = `Chapter ${ROMAN[ch - 1]}`; $('chapterTitle').textContent = c.title; $('chapterText').textContent = c.text;
+  $('chapterCard').classList.remove('hidden');
+  openOverlay('chapter', () => { spawnChapterItems(ch); chapterBegins(ch); setObjective(); });
+}
+function spawnChapterItems(ch) { ITEMS.filter(i => i.ch === ch && !story.notes.has(i.id) && !story.items.has(i.id) && !story.meshes.has(i.id)).forEach(spawnStoryItem); }
+
+function chapterBegins(ch) {
+  story.t = 0;
+  if (ch === 1) {          // she only watches, for now
+    story.speedMul = 1; L.grace = 1e9; L.state = 'wander'; L.path = []; L.f = 1; L.y = FH; L.pos.set(cx(26), 0, cz(3));
+    setTimeout(() => state === 'playing' && sound.whisper(sound.fx, 0.35), 5000);
+  }
+  if (ch === 2) { story.speedMul = 0.85; L.grace = 10; }
+  if (ch === 3) { story.speedMul = 1; L.grace = 4; }
+  if (ch === 4) { story.speedMul = 1.05; L.grace = 3; }
+  if (ch === 5) {
+    story.speedMul = 1.15; L.grace = 3;
+    exitDoor.locks.forEach(([a, b]) => { scene.remove(a); scene.remove(b); });
+    sound.locked(); setTimeout(() => state === 'playing' && toast('Somewhere below, chains clatter to the floor.', 3), 1500);
+  }
+}
+
+function setObjective() {
+  const s = STEPS[story.step];
+  if (!s) { $('objective').textContent = ''; return; }
+  let text = s.obj;
+  if (s.until.type === 'notes') text += ` (${s.until.ids.filter(i => story.notes.has(i)).length}/${s.until.ids.length})`;
+  $('objective').textContent = `◆ ${text}`;
+  $('objective').classList.remove('flash'); void $('objective').offsetWidth; $('objective').classList.add('flash');
+}
+
+function storyCheck() {
+  if (!story.active || story.ended) return;
+  const s = STEPS[story.step]; if (!s) return;
+  const u = s.until;
+  const done = u.type === 'note' ? story.notes.has(u.id) : u.type === 'item' ? story.items.has(u.id)
+    : u.type === 'notes' ? u.ids.every(i => story.notes.has(i)) : u.type === 'room' ? story.room === u.room
+    : u.type === 'time' ? story.t >= u.t : false;
+  if (!done) { setObjective(); return; }
+  story.step++; story.t = 0;
+  const next = STEPS[story.step];
+  if (next && next.ch !== story.ch) { $('objective').textContent = ''; setTimeout(() => { if (state === 'playing') showChapter(next.ch); else story.pendingCh = next.ch; }, 1500); }
+  else setObjective();
+}
+
+function readNote(it) {
+  story.notes.add(it.id);
+  const g = story.meshes.get(it.id); if (g) scene.remove(g);
+  sound.pickup();
+  $('readerTitle').textContent = it.title; $('readerText').textContent = it.text;
+  $('reader').classList.remove('hidden');
+  openOverlay('reader', storyCheck);
+}
+function takeItem(it) {
+  story.items.add(it.id);
+  const g = story.meshes.get(it.id); if (g) scene.remove(g);
+  sound.chime(); toast(`You take ${it.title}. ${it.text}`, 4.5);
+  if (it.id === 'locket') {      // she knows
+    setTimeout(() => { if (state !== 'playing') return; sound.scream(0.8); sound.stinger(); L.grace = 0; L.state = 'chase'; L.lastSeen = time; L.lastKnown.copy(P.pos); L.lastKnownF = P.f; toast('She knows what you have taken.', 3, true); }, 1800);
+  }
+  storyCheck();
+}
+function openJournal() {
+  if (!story.active || state !== 'playing') return;
+  const list = $('journalList'); list.innerHTML = '';
+  const read = ITEMS.filter(i => i.kind === 'note' && story.notes.has(i.id));
+  if (!read.length) list.innerHTML = '<p class="story">Nothing yet. Letters and pages you find will be kept here.</p>';
+  for (const it of read) {
+    const b = document.createElement('button'); b.className = 'jItem'; b.textContent = it.title;
+    b.addEventListener('click', e => { e.stopPropagation(); $('journalTitle').textContent = it.title; $('journalText').textContent = it.text; });
+    list.appendChild(b);
+  }
+  $('journalTitle').textContent = read.length ? 'Select a page' : ''; $('journalText').textContent = '';
+  $('journal').classList.remove('hidden'); openOverlay('journal');
+}
+
+const silhouetteTex = (child) => {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const g = cv.getContext('2d');
+  g.filter = 'blur(3px)'; g.fillStyle = 'rgba(200,215,255,0.9)';
+  const s = child ? 0.62 : 1;
+  g.beginPath(); g.arc(64, 256 - 230 * s, 18 * s, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(64 - 22 * s, 256 - 205 * s); g.lineTo(64 + 22 * s, 256 - 205 * s); g.lineTo(64 + 36 * s, 256); g.lineTo(64 - 36 * s, 256); g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+function apparition(f, x, z) {
+  // the family at the table, as they were
+  const spots = [[0, -0.95, false], [-1.3, 0, false], [1.3, 0, true], [0.4, 0.95, true]];
+  const sprites = spots.map(([dx, dz, child]) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: silhouetteTex(child), transparent: true, depthWrite: false, opacity: 0, blending: THREE.AdditiveBlending }));
+    const h = child ? 1.15 : 1.75; s.scale.set(h * 0.5, h, 1); s.position.set(x + dx, fy(f) + h / 2, z + dz); scene.add(s); return s;
+  });
+  story.app = { sprites, t: 0 };
+}
+
+function roomEvent(ch, room) {
+  if (ch === 1 && room === 'main hall') {      // a figure at the far end of the hall
+    const [, pc] = cellOf(P.pos.x, P.pos.z), col = pc < 15 ? 27 : 3;
+    L.f = 0; L.y = 0; L.pos.set(cx(col), 0, cz(8)); L.state = 'search'; L.searchT = 4; L.path = []; L.ceil = 0; L.onCeil = false;
+    story.watch = 2.4; sound.oneShot(L.pos.x, 1.6, L.pos.z, d => sound.whisper(d, 0.7));
+  }
+  if (ch === 1 && room === 'library') toast('The cushions on the sofa are still dented, as if someone just stood up.', 3.5);
+  if (ch === 2 && room === 'upstairs nursery') {
+    const mb = lures.find(lu => lu.kind === 'music box' && lu.f === P.f && roomAt(lu.f, lu.x, lu.z) === room);
+    if (mb) { mb.until = time + mb.dur; mb.ready = time + mb.cooldown; mb.pulse = 0; if (!mb.panner) mb.panner = sound.panner(mb.x, mb.y + 1, mb.z); sound.musicBox(mb.panner, mb.dur); }
+    toast('The music box starts to play by itself…', 3, true); L.grace = 0;
+  }
+  if (ch === 3 && room === 'dining room') { apparition(0, cx(9), cz(13)); sound.whisper(sound.fx, 0.5); toast('For a moment, the table is set for four.', 3.5); }
+  if (ch === 3 && room === 'master bedroom') { sound.moan(sound.fx); toast('Somewhere close, a woman is crying.', 3); }
+  if (ch === 4 && room === 'attic') { const c = propInstances.find(p => p.name === 'coffin'); if (c) sound.knock(c.x, fy(c.f) + 0.5, c.z); toast('Something knocks from inside the coffins.', 3, true); }
+  if (ch === 4 && room === SAFE_ROOM.room) toast('The candle flames lean toward you.', 3);
+  if (ch === 5 && room === 'playroom') { sound.hum(sound.fx); toast('A child is humming. It is coming from the closet.', 3.5); }
+}
+
+function updateStory(dt) {
+  if (!story.active || story.ended) return;
+  if (story.pendingCh && state === 'playing') { const c = story.pendingCh; story.pendingCh = 0; showChapter(c); return; }
+  story.t += dt;
+  const room = roomAt(P.f, P.pos.x, P.pos.z);
+  if (room !== story.room) {
+    story.room = room;
+    const k = `${story.ch}:${room}`;
+    if (!story.visited.has(k)) { story.visited.add(k); roomEvent(story.ch, room); }
+  }
+  const s = STEPS[story.step];
+  if (s && (s.until.type === 'time' || s.until.type === 'room')) storyCheck();
+  if (story.watch > 0) {
+    story.watch -= dt; L.facing = Math.atan2(P.pos.x - L.pos.x, P.pos.z - L.pos.z);
+    if (story.watch <= 0) { L.glitch = 0.2; L.f = 1; L.y = FH; L.pos.set(cx(26), 0, cz(3)); L.state = 'wander'; L.path = []; }
+  }
+  if (story.app) {
+    const a = story.app; a.t += dt;
+    const op = a.t < 1 ? a.t * 0.35 : a.t < 4 ? 0.35 : Math.max(0, 0.35 - (a.t - 4) * 0.18);
+    a.sprites.forEach(s2 => { s2.material.opacity = op * (0.8 + Math.random() * 0.2); });
+    if (a.t > 6.2) { a.sprites.forEach(s2 => scene.remove(s2)); story.app = null; }
+  }
+}
+
+function endingRest() {
+  story.ended = true; state = 'ending';
+  if (document.pointerLockElement) document.exitPointerLock();
+  const room = ROOMS.find(rm => rm[5] === SAFE_ROOM.room), [f, r0, r1, c0, c1] = room;
+  L.f = f; L.y = fy(f); L.ceil = 0; L.onCeil = false; L.pos.set(cx((c0 + c1) / 2) + 1.4, 0, cz((r0 + r1) / 2)); L.state = 'search'; L.searchT = 99;
+  L.facing = Math.atan2(P.pos.x - L.pos.x, P.pos.z - L.pos.z);
+  sound.charm(); setTimeout(() => sound.charm(), 900);
+  const fl = $('flash'); fl.classList.remove('on'); fl.classList.add('holy');
+  showEnding('rest', 3200);
+}
+function showEnding(kind, delay) {
+  story.ended = true;
+  const e = ENDINGS[kind];
+  addCoins(kind === 'rest' ? 60 : 40);
+  save.storyCh = 1; save.endings = Array.from(new Set([...(save.endings || []), kind])); persist();
+  setTimeout(() => {
+    $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+    $('endTitle').textContent = e.title; $('endText').textContent = e.text;
+    $('endFound').textContent = `Endings found: ${save.endings.length} of 2`;
+    $('ending').classList.remove('hidden');
+  }, delay);
+}
+
 function hide(w) {
   const caught = L.state === 'chase' && time - L.lastSeen < 1.0 && ladyDist() < 12;
   P.hidden = { w, caught, lightWas: P.light };
@@ -1669,6 +1930,7 @@ function besiege(dt, speed) {
 }
 
 function makeNoise(x, z, radius, kind, f = P.f) {
+  if (story.active && story.ch === 1) { if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1)); return; }
   if (playerSafe() && kind !== 'lure' && kind !== 'world' && kind !== 'throw') radius *= 0.35;   // the chapel muffles you
   if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
   if (state !== 'playing') return;
@@ -1759,7 +2021,7 @@ function followPath(speed, dt) {
   if (ch(f, r, c) === 'D') {
     const d = doors.get(key(f, r, c));
     if (d.barred) { L.path = []; return false; }
-    if (!d.open && Math.hypot(d.x - L.pos.x, d.z - L.pos.z) < S * 0.95) {
+    if (!d.open && !d.storyLocked && Math.hypot(d.x - L.pos.x, d.z - L.pos.z) < S * 0.95) {   // a locked door doesn't stop a ghost
       setDoor(d, true, L.pos); sound.doorCreakAt(d.x, fy(f) + 1.2, d.z, 0.6);
     }
   }
@@ -1812,7 +2074,7 @@ function updateLady(dt) {
       if (L.searchT <= 0) { L.state = 'wander'; L.path = []; }
       break;
     case 'chase': {
-      speed = 3.15 + 0.25 * P.keys;
+      speed = (3.15 + 0.25 * P.keys) * (story.active ? story.speedMul : 1);
       L.burstT = (L.burstT ?? rnd(2, 4)) - dt;
       if (L.burstT <= 0) { L.burstT = rnd(2.5, 5); L.burst = Math.random() < 0.7 ? 0.55 : -0.4; if (L.burst > 0 && ladyDist() < 16) sound.hiss(); }
       if (L.burst > 0) { L.burst -= dt; speed *= 1.8; }        // a sudden lunge
@@ -1872,6 +2134,7 @@ function promptText(f) {
   const k = isTouch ? 'USE' : 'E';
   switch (f.type) {
     case 'door':
+      if (f.door.storyLocked) return story.items.has('nkey') ? `[${k}] Unlock with the nursery key` : 'Locked';
       if (f.door === safeDoor && inChapel()) return f.door.open ? `[${k}] Close and bolt the door (safe room)` : (listening ? '' : `[${k}] Unbolt and open  ·  hold to listen`);
       if (f.door === safeDoor && f.door.barred) return 'Bolted from the inside';
       return f.door.open ? `[${k}] Close door` : (listening ? '' : `[${k}] Open door  ·  hold to listen`);
@@ -1882,7 +2145,11 @@ function promptText(f) {
     case 'piano': return `[${k}] Play the piano (very loud)`;
     case 'lure': return time < f.lu.until ? 'Playing…' : `[${k}] Wind up the ${f.lu.kind} (lures her here)`;
     case 'phone': return f.ph.ringing > 0 ? `[${k}] Answer the phone!` : `[${k}] Telephone`;
-    case 'exit': return P.keys >= KEYS_NEEDED ? `[${k}] Unlock and escape` : `[${k}] Front door (${P.keys}/${KEYS_NEEDED} keys)`;
+    case 'exit':
+      if (story.active) return story.ch >= 5 ? `[${k}] Run out into the night` : 'Front door (locked)';
+      return P.keys >= KEYS_NEEDED ? `[${k}] Unlock and escape` : `[${k}] Front door (${P.keys}/${KEYS_NEEDED} keys)`;
+    case 'story': return f.it.kind === 'note' ? `[${k}] Read: ${f.it.title}` : `[${k}] Take ${f.it.title}`;
+    case 'circle': return story.active ? (story.items.has('locket') ? `[${k}] Lay the locket in the circle` : 'A circle of salt and candles') : '';
   }
   return '';
 }
@@ -1916,6 +2183,7 @@ function caught() {
     $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
     $('dead').classList.remove('hidden');
     $('deadTime').textContent = fmtTime(time - startTime);
+    $('deadStory').textContent = story.active ? `Your story continues from Chapter ${ROMAN[story.ch - 1]}.` : '';
   }, 1900);
 }
 
@@ -1928,6 +2196,7 @@ function win() {
   const out = new THREE.PointLight(0xbfd4ff, 0, 30, 1); out.position.set(exitDoor.x, 1.6, exitDoor.z - 0.6); scene.add(out);
   exitDoor.light = out;
   if (document.pointerLockElement) document.exitPointerLock();
+  if (story.active) { showEnding('alone', 2600); return; }
   setTimeout(() => {
     $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
     $('won').classList.remove('hidden'); $('wonTime').textContent = fmtTime(time - startTime);
@@ -2371,6 +2640,7 @@ function loop() {
   if (state === 'playing') {
     updatePlayer(dt);
     updateLady(dt);
+    updateStory(dt);
   } else if (state === 'menu') {
     camera.position.set(P.pos.x, P.y + 1.6, P.pos.z);
     camera.rotation.set(Math.sin(time * 0.2) * 0.05 + 0.15, P.yaw + Math.PI + Math.sin(time * 0.15) * 0.5, 0);
@@ -2395,5 +2665,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
-  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
+window.__game = { story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

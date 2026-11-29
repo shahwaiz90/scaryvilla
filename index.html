@@ -87,6 +87,23 @@
     opacity: 0; transition: opacity .5s; text-shadow: 0 0 8px #000; }
   #toast.show { opacity: 1; }
   #toast.danger { color: #e0413a; font-family: 'Creepster', cursive; font-size: 34px; letter-spacing: 2px; }
+  #objective { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 14px; letter-spacing: 1px; color: #e6c27a; text-shadow: 0 0 6px #000; max-width: 60vw; text-align: center; }
+  #objective.flash { animation: objFlash 1.6s; }
+  @keyframes objFlash { 0% { color: #fff; transform: translateX(-50%) scale(1.15); } 100% { color: #e6c27a; transform: translateX(-50%) scale(1); } }
+  body:not(.story) .storyOnly { display: none !important; }
+  body.story #keys { display: none; }
+  body.touch #objective { top: 160px; left: 22px; transform: none; max-width: 52vw; text-align: left; font-size: 12px; }
+  .chapNum { font-size: 13px; letter-spacing: 6px; opacity: .6; text-transform: uppercase; }
+  #chapterCard h2, #ending h2, #journal h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(42px, 9vw, 88px); margin: 4px 0 10px; color: #d8cfbf; }
+  #ending h2 { color: #cfe0ff; }
+  .chapText { white-space: pre-line; max-width: 620px; font-size: 17px; }
+  #chapterCard, #reader, #journal, #ending { background: radial-gradient(ellipse at center, rgba(10,6,4,.85), rgba(0,0,0,.97)); }
+  .paper { background: #d8ccaa url() ; color: #2a1e14; max-width: 560px; width: 100%; max-height: 62vh; overflow-y: auto; padding: 26px 30px; text-align: left; box-shadow: 0 0 40px #000, inset 0 0 60px rgba(90,60,30,.45); font-size: 16px; line-height: 1.6; white-space: pre-line; margin-bottom: 18px; }
+  .paper h3 { margin: 0 0 12px; font-size: 18px; border-bottom: 1px solid rgba(60,40,20,.3); padding-bottom: 8px; }
+  .journalWrap { display: flex; gap: 16px; width: min(900px, 100%); align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  #journalList { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
+  .jItem { font-family: 'Special Elite', monospace; font-size: 14px; padding: 8px 12px; text-align: left; border-color: rgba(216,207,191,.35); }
+  #restartStory { color: inherit; margin-top: 8px; }
 
   /* screens */
   .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
@@ -150,6 +167,7 @@
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toast"></div>
+  <div id="objective"></div>
   <div id="holding"></div>
   <div id="listen" class="hidden"><div class="ear">LISTENING AT THE DOOR</div><div id="listenText">Silence.</div></div>
   <div id="meters">
@@ -164,15 +182,15 @@
   <div class="tbtns">
     <div id="tLight">LIGHT</div><div id="tUse">USE</div>
     <div id="tCrouch">SNEAK</div><div id="tRun">RUN</div>
-    <div id="tThrow" class="hidden">THROW</div><div id="tHint">HINT</div>
+    <div id="tThrow" class="hidden">THROW</div><div id="tHint">HINT</div><div id="tJournal" class="storyOnly">JOURNAL</div>
   </div>
 </div>
 
 <div id="start" class="screen">
   <h1>Scary Villa</h1>
-  <p class="story">A storm rages outside the old mansion. The front door is chained shut with three padlocks, and the keys
-    are hidden somewhere across its two floors. <i>She</i> is listening: every footstep, creak, splash, clang and shattered vase draws her closer.
-    Find the keys. Get out. Don't let her see you.</p>
+  <p class="story">A storm rages outside Ashgrove House. <i>She</i> is listening: every footstep, creak, splash and shattered vase draws her closer.<br><br>
+    <b>Story mode:</b> return to the house where your little sister vanished twenty years ago, and find out what really happened. Five chapters, two endings.<br>
+    <b>Endless mode:</b> find three keys hidden across both floors and escape. Don't let her see you.</p>
   <div class="controls desk-only">
     <b>W A S D</b><span>move</span>
     <b>Mouse</b><span>look</span>
@@ -184,6 +202,7 @@
     <b>Q / R</b><span>peek around corners</span>
     <b>G / Right click</b><span>throw what you carry, to lure her away</span>
     <b>H</b><span>hint: see where she is (1 free per game)</span>
+    <b>J</b><span>journal: letters and pages you have found (story mode)</span>
     <b>M</b><span>toggle mini map</span>
     <b>N</b><span>sound on / off</span>
   </div>
@@ -197,8 +216,11 @@
     <b>Hold USE</b><span>at a closed door: listen through it</span>
     <b>THROW</b><span>throw what you carry, to lure her away</span>
     <b>HINT</b><span>see where she is (1 free per game)</span>
+    <b>JOURNAL</b><span>letters and pages you have found</span>
   </div>
-  <div class="btnRow"><button id="startBtn">Enter the villa</button><button class="soundBtn alt">🔊 Sound on</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button></div>
+  <div class="btnRow"><button id="storyBtn">Story mode</button><button id="startBtn" class="alt">Endless mode</button></div>
+  <a href="#" id="restartStory" class="small hidden">Restart the story from Chapter I</a>
+  <div class="btnRow" style="margin-top:12px"><button class="soundBtn alt">🔊 Sound on</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button></div>
   <div class="small">Headphones strongly recommended 🎧</div>
   <div class="small credit">Ghost model: <a href="https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd" target="_blank" rel="noopener">“Terrifying Hooded Horror Woman”</a> by PurplePoint, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>
   <div class="small credit">Furniture and props: 31 CC BY 4.0 models from Sketchfab by kbangart, tiiatuulia, RenendStudio, bitgem, Wevensson, rukh3d, Lightningx, Vyacheslav_SD, MaX3Dd, asin10009, aamoreland87, .arthur, tamaldequezo, bloodtea, smaugthedeceiver, mervemacit, zekaarts, mookan, IZaRTaX, padmadev20051, AllanJayBranscombe, emmashanks, glowbox3d, Rickerson.Martines.Aparecido, DarrenMcnerney3D, Muko_Art, KarolinaRenkiewicz, ASanches and iamlookingforthebathroom · Paintings: Goya, Fuseli and Böcklin (public domain) · Textures: Poly Haven (CC0)</div>
@@ -212,7 +234,7 @@
 
 <div id="dead" class="screen hidden">
   <h2>She found you</h2>
-  <p class="story">You survived <span id="deadTime">0:00</span>.</p>
+  <p class="story">You survived <span id="deadTime">0:00</span>. <span id="deadStory"></span></p>
   <div class="btnRow"><button class="retry">Try again</button><button class="storeBtn alt" data-from="dead">Store · 🪙 <span class="coinCount">0</span></button></div>
 </div>
 
@@ -223,6 +245,32 @@
 </div>
 
 <script type="module" src="js/main.js"></script>
+<div id="chapterCard" class="screen hidden">
+  <div class="chapNum" id="chapterNum">Chapter I</div>
+  <h2 id="chapterTitle">Arrival</h2>
+  <p class="story chapText" id="chapterText"></p>
+  <button id="chapterGo">Continue</button>
+  <div class="small">E / Enter / tap to continue</div>
+</div>
+
+<div id="reader" class="screen hidden">
+  <div class="paper"><h3 id="readerTitle"></h3><div id="readerText"></div></div>
+  <button id="readerClose">Put it down</button>
+</div>
+
+<div id="journal" class="screen hidden">
+  <h2>Journal</h2>
+  <div class="journalWrap"><div id="journalList"></div><div class="paper"><h3 id="journalTitle"></h3><div id="journalText"></div></div></div>
+  <button id="journalClose">Close</button>
+</div>
+
+<div id="ending" class="screen hidden">
+  <h2 id="endTitle"></h2>
+  <p class="story chapText" id="endText"></p>
+  <p class="small" id="endFound"></p>
+  <div class="btnRow"><button class="retry">Play again</button><button class="storeBtn alt" data-from="ending">Store · 🪙 <span class="coinCount">0</span></button></div>
+</div>
+
 <div id="store" class="screen hidden">
   <h2>The Pawn Shop</h2>
   <p class="story">Coins you pick up in the mansion are kept between games. Spend them wisely.<br>You have <b>🪙 <span class="coinCount">0</span></b> coins.</p>

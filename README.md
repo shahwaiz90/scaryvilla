@@ -10,6 +10,12 @@ python3 serve.py
 Then open http://localhost:8770. `serve.py` is a tiny static server with caching turned off, so your edits show up when you reload. Three.js loads from a CDN, so there's nothing to install or build. Any static host works too, including GitHub Pages.
 
 ## How it plays
+- **Story mode: "The Ashgrove Inheritance".** You return to the mansion where your little sister Lily vanished twenty years ago, during a game of hide-and-seek. The story is told in five chapters (*Arrival*, *The Nursery*, *What the Walls Remember*, *The Chapel*, *Her Room*):
+  - Each chapter has objectives, letters and diary pages to find, and a journal (J) for re-reading them.
+  - Locked rooms open as the story progresses, and scripted scares play out along the way, like a music box that plays itself and the family appearing at the dinner table.
+  - The ghost escalates from only watching you to hunting you for real.
+  - There are two endings, and the game saves your progress at the start of each chapter.
+- **Endless mode:** the original game: find three keys and escape.
 - **A two-floor mansion in a storm.** A grand three-lane staircase rises from the foyer to an upper gallery, and two narrow servant stairs connect the wings. Lightning flashes through the windows and thunder rolls a moment later.
 - **The 3 keys** are hidden across both floors (at least one on each), in different places every game.
 - **Noise = danger.** Walking makes a little noise, running makes a lot, and sneaking (C) is almost silent. The noise meter shows how loud you are. Sound carries between floors, but much more weakly.
