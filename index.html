@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Scary Villa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Creepster&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  :root { --red: #b3221c; --bone: #d8cfbf; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--bone);
+    font-family: 'Special Elite', 'Courier New', monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #game { position: fixed; inset: 0; }
+  canvas { display: block; }
+  .hidden { display: none !important; }
+
+  /* atmosphere overlays */
+  #vignette { position: fixed; inset: 0; pointer-events: none; opacity: .6; transition: opacity .3s;
+    background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,.75) 75%, #000 110%); }
+  #grain { position: fixed; inset: -50%; pointer-events: none; opacity: .09; animation: grain .4s steps(4) infinite;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  @keyframes grain { 0%{transform:translate(0,0)} 25%{transform:translate(-5%,3%)} 50%{transform:translate(4%,-4%)} 75%{transform:translate(-3%,-2%)} }
+  #flash { position: fixed; inset: 0; pointer-events: none; background: #600; opacity: 0; mix-blend-mode: multiply; }
+  #flash.on { animation: flash 1.9s forwards; }
+  @keyframes flash { 0%{opacity:.9; background:#fff} 8%{opacity:.85; background:#900} 60%{opacity:.6} 100%{opacity:1; background:#000; mix-blend-mode: normal} }
+  #hideOverlay { position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, #000 0 34px, rgba(0,0,0,.25) 34px 46px); }
+  #hideOverlay::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #000 0 18%, transparent 30% 70%, #000 82%); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(230,220,200,.6); }
+  #prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 18px; letter-spacing: 1px;
+    text-shadow: 0 0 6px #000, 0 0 2px #000; transition: opacity .15s; white-space: nowrap; }
+  #keys { position: absolute; left: 22px; top: 18px; font-size: 26px; letter-spacing: 6px; }
+  #keys span { filter: grayscale(1) brightness(.35); }
+  #keys span.got { filter: drop-shadow(0 0 6px #ffcf6a); }
+  #meters { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: min(320px, 70vw); font-size: 12px; letter-spacing: 2px; }
+  .meter { height: 6px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); margin: 4px 0 10px; }
+  .meter > div { height: 100%; width: 0; transition: width .1s, background .2s; }
+  #stamFill { background: #6c7f8c; }
+  #minimap { position: absolute; right: 18px; top: 18px; border: 1px solid rgba(216,207,191,.25); background: rgba(0,0,0,.55); box-shadow: 0 0 18px #000; opacity: .9; }
+  #minimap.off { display: none; }
+  #stance { position: absolute; left: 22px; top: 58px; font-size: 13px; letter-spacing: 3px; opacity: .7; }
+  #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 22px; text-align: center; max-width: 90vw;
+    opacity: 0; transition: opacity .5s; text-shadow: 0 0 8px #000; }
+  #toast.show { opacity: 1; }
+  #toast.danger { color: #e0413a; font-family: 'Creepster', cursive; font-size: 34px; letter-spacing: 2px; }
+
+  /* screens */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    background: radial-gradient(ellipse at center, rgba(20,0,0,.55), rgba(0,0,0,.92)); text-align: center; padding: 16px; z-index: 10; }
+  h1 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(56px, 13vw, 140px); margin: 0; color: var(--red);
+    letter-spacing: 4px; text-shadow: 0 0 30px rgba(180,0,0,.6), 0 4px 0 #300; animation: pulse 3s infinite; }
+  @keyframes pulse { 50% { text-shadow: 0 0 50px rgba(220,0,0,.8), 0 4px 0 #300; opacity: .85 } }
+  .story { max-width: 560px; line-height: 1.6; font-size: 16px; opacity: .85; margin: 10px 0 18px; }
+  .controls { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 14px; opacity: .75; margin-bottom: 24px; text-align: left; }
+  .controls b { color: #e6c27a; font-weight: 400; }
+  button { font-family: 'Creepster', cursive; font-size: 30px; letter-spacing: 3px; color: var(--bone); background: transparent;
+    border: 2px solid var(--red); padding: 10px 34px; cursor: pointer; transition: all .2s; }
+  button:hover { background: var(--red); color: #000; box-shadow: 0 0 30px rgba(180,0,0,.6); }
+  .small { font-size: 13px; opacity: .55; margin-top: 18px; }
+  #pause h2, #dead h2, #won h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(44px, 10vw, 96px); margin: 0 0 10px; }
+  #dead h2 { color: var(--red); }
+  #won h2 { color: #cfe0ff; text-shadow: 0 0 30px rgba(180,200,255,.5); }
+  #pause { cursor: pointer; }
+
+  /* touch */
+  #touch { position: fixed; inset: 0; pointer-events: none; }
+  #joy { position: absolute; left: 30px; bottom: 40px; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); opacity: .35; }
+  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.3); }
+  .tbtns { position: absolute; right: 18px; bottom: 30px; display: grid; grid-template-columns: 70px 70px; gap: 12px; pointer-events: auto; }
+  .tbtns div { width: 70px; height: 70px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); display: flex; align-items: center; justify-content: center;
+    font-size: 12px; letter-spacing: 1px; background: rgba(0,0,0,.35); }
+  @media (max-width: 600px) { .controls { font-size: 12px; } .story { font-size: 14px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="hideOverlay" class="hidden"></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="keys"></div>
+  <canvas id="minimap"></canvas>
+  <div id="stance">WALKING</div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="toast"></div>
+  <div id="meters">
+    NOISE<div class="meter"><div id="noiseFill"></div></div>
+    BREATH<div class="meter"><div id="stamFill"></div></div>
+  </div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="joy"><div id="knob"></div></div>
+  <div class="tbtns">
+    <div id="tLight">LIGHT</div><div id="tUse">USE</div>
+    <div id="tCrouch">SNEAK</div><div id="tRun">RUN</div>
+  </div>
+</div>
+
+<div id="start" class="screen">
+  <h1>Scary Villa</h1>
+  <p class="story">You wake on the cold floor of the old villa. The front door is chained shut with three padlocks.
+    Somewhere in these halls, <i>she</i> is listening. Every footstep, every creak, every broken vase draws her closer.
+    Find the three keys. Get out. Don't let her see you.</p>
+  <div class="controls">
+    <b>W A S D</b><span>move</span>
+    <b>Mouse</b><span>look</span>
+    <b>Shift</b><span>run (loud!)</span>
+    <b>C</b><span>sneak (silent)</span>
+    <b>E / Click</b><span>open doors, take keys, hide in wardrobes</span>
+    <b>F</b><span>flashlight (she sees it from far away)</span>
+    <b>M</b><span>toggle mini map</span>
+  </div>
+  <button id="startBtn">Enter the villa</button>
+  <div class="small">Headphones strongly recommended 🎧</div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>Paused</h2>
+  <p class="story">Click to keep going… she's still waiting.</p>
+</div>
+
+<div id="dead" class="screen hidden">
+  <h2>She found you</h2>
+  <p class="story">You survived <span id="deadTime">0:00</span>.</p>
+  <button class="retry">Try again</button>
+</div>
+
+<div id="won" class="screen hidden">
+  <h2>You escaped</h2>
+  <p class="story">The cold night air has never felt so good. Escape time: <span id="wonTime">0:00</span>.<br>Behind you, a door slowly creaks shut…</p>
+  <button class="retry">Play again</button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

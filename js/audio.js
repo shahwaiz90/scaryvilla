@@ -1,0 +1,288 @@
+// Fully procedural Web Audio: no sound files needed.
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+export class Sound {
+  constructor() { this.ready = false; }
+
+  init() {
+    if (this.ready) return;
+    const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.master = C.createGain(); this.master.gain.value = 0.9;
+    const comp = C.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.ratio.value = 4;
+    this.master.connect(comp); comp.connect(C.destination);
+
+    this.verb = C.createConvolver(); this.verb.buffer = this._impulse(3.2, 2.4);
+    this.verbIn = C.createGain(); this.verbIn.gain.value = 0.45;
+    this.verbIn.connect(this.verb); this.verb.connect(this.master);
+    this.dry = C.createGain(); this.dry.connect(this.master);
+
+    this.fx = C.createGain(); this.fx.connect(this.dry);
+    const fxWet = C.createGain(); fxWet.gain.value = 0.5; this.fx.connect(fxWet); fxWet.connect(this.verbIn);
+
+    const len = C.sampleRate * 2;
+    this.nbuf = C.createBuffer(1, len, C.sampleRate);
+    const d = this.nbuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    this.distCurve = new Float32Array(1024).map((_, i) => { const x = i / 512 - 1; return Math.tanh(x * 4); });
+
+    this.ladyP = this.panner(0, 1.6, 0);
+    this._ambience();
+    this.ready = true;
+  }
+
+  get now() { return this.ctx.currentTime; }
+
+  _impulse(dur, decay) {
+    const C = this.ctx, n = C.sampleRate * dur, b = C.createBuffer(2, n, C.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = b.getChannelData(ch);
+      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay);
+    }
+    return b;
+  }
+
+  panner(x, y, z) {
+    const p = this.ctx.createPanner();
+    p.panningModel = 'HRTF'; p.distanceModel = 'inverse';
+    p.refDistance = 1.6; p.rolloffFactor = 1.3; p.maxDistance = 60;
+    this.setPos(p, x, y, z);
+    p.connect(this.dry);
+    const w = this.ctx.createGain(); w.gain.value = 0.6; p.connect(w); w.connect(this.verbIn);
+    return p;
+  }
+
+  setPos(p, x, y, z) {
+    if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; }
+    else p.setPosition(x, y, z);
+  }
+
+  setListener(pos, fwd) {
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z;
+      l.forwardX.value = fwd.x; l.forwardY.value = fwd.y; l.forwardZ.value = fwd.z;
+      l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
+    } else { l.setPosition(pos.x, pos.y, pos.z); l.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0); }
+  }
+
+  noise() { const s = this.ctx.createBufferSource(); s.buffer = this.nbuf; s.loop = true; return s; }
+
+  env(param, t, a, peak, d) {
+    param.setValueAtTime(0.0001, t);
+    param.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a);
+    param.exponentialRampToValueAtTime(0.0001, t + a + d);
+  }
+
+  _osc(type, freq) { const o = this.ctx.createOscillator(); o.type = type; o.frequency.value = freq; return o; }
+  _filt(type, freq, Q = 1) { const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = Q; return f; }
+  _gain(v = 0) { const g = this.ctx.createGain(); g.gain.value = v; return g; }
+
+  // ---------- ambience ----------
+  _ambience() {
+    const C = this.ctx;
+    const g = this._gain(0.05), lp = this._filt('lowpass', 150);
+    [43.6, 44.1, 65.4].forEach(f => { const o = this._osc('sawtooth', f); o.connect(lp); o.start(); });
+    lp.connect(g); g.connect(this.dry);
+    // wind
+    const n = this.noise(), bp = this._filt('bandpass', 500, 0.8), wg = this._gain(0.035);
+    const lfo = this._osc('sine', 0.06), lg = this._gain(300);
+    lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+    const lfo2 = this._osc('sine', 0.13), lg2 = this._gain(0.02);
+    lfo2.connect(lg2); lg2.connect(wg.gain); lfo2.start();
+    n.connect(bp); bp.connect(wg); wg.connect(this.dry); wg.connect(this.verbIn); n.start();
+    // tension pad (gain driven by lady proximity)
+    this.tension = this._gain(0);
+    const tl = this._filt('lowpass', 2000);
+    [880, 932, 1245].forEach(f => { const o = this._osc('sine', f); o.connect(tl); o.start(); });
+    tl.connect(this.tension); this.tension.connect(this.dry);
+  }
+
+  setTension(v) { if (this.ready) this.tension.gain.setTargetAtTime(v * 0.035, this.now, 0.4); }
+
+  // ---------- player ----------
+  footstep(vol = 0.4) {
+    const t = this.now, n = this.noise(), f = this._filt('bandpass', rnd(300, 600), 1.2), g = this._gain();
+    this.env(g.gain, t, 0.004, vol, 0.13);
+    n.connect(f); f.connect(g); g.connect(this.fx); n.start(t, rnd(0, 1.5)); n.stop(t + 0.25);
+    const o = this._osc('sine', 110), g2 = this._gain();
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.1);
+    this.env(g2.gain, t, 0.003, vol * 0.7, 0.1);
+    o.connect(g2); g2.connect(this.fx); o.start(t); o.stop(t + 0.2);
+  }
+
+  creak(vol = 0.35, dest = this.fx, long = false) {
+    const t = this.now, dur = long ? rnd(1.0, 1.6) : rnd(0.45, 0.9);
+    const o = this._osc('sawtooth', 100), base = long ? rnd(90, 160) : rnd(60, 120);
+    const curve = new Float32Array(24).map((_, i) => base * (1 + 0.5 * Math.sin(i * 0.7 + rnd(0, 1)) + rnd(0, 0.35)));
+    o.frequency.setValueCurveAtTime(curve, t, dur);
+    const bp = this._filt('bandpass', rnd(700, 1300), 5), g = this._gain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.06);
+    g.gain.setValueAtTime(vol, t + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    const lfo = this._osc('square', rnd(18, 40)), lg = this._gain(vol * 0.6);
+    lfo.connect(lg); lg.connect(g.gain);
+    o.connect(bp); bp.connect(g); g.connect(dest);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+  }
+
+  crash(vol = 0.9) {
+    const t = this.now, n = this.noise(), hp = this._filt('highpass', 1600), g = this._gain();
+    this.env(g.gain, t, 0.005, vol, 0.6);
+    n.connect(hp); hp.connect(g); g.connect(this.fx); n.start(t); n.stop(t + 0.8);
+    for (let i = 0; i < 9; i++) {
+      const st = t + rnd(0, 0.25), o = this._osc('sine', rnd(2200, 6500)), og = this._gain();
+      this.env(og.gain, st, 0.002, vol * 0.15, rnd(0.2, 0.7));
+      o.connect(og); og.connect(this.fx); o.start(st); o.stop(st + 0.9);
+    }
+    const o = this._osc('sine', 90), g2 = this._gain();
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
+    this.env(g2.gain, t, 0.003, vol * 0.8, 0.25); o.connect(g2); g2.connect(this.fx); o.start(t); o.stop(t + 0.4);
+  }
+
+  click() {
+    const t = this.now, n = this.noise(), f = this._filt('bandpass', 3000, 3), g = this._gain();
+    this.env(g.gain, t, 0.001, 0.3, 0.03);
+    n.connect(f); f.connect(g); g.connect(this.fx); n.start(t); n.stop(t + 0.06);
+  }
+
+  locked() {
+    for (let i = 0; i < 4; i++) {
+      const t = this.now + i * 0.09 + rnd(0, 0.03), n = this.noise(), f = this._filt('bandpass', rnd(2000, 4000), 6), g = this._gain();
+      this.env(g.gain, t, 0.001, 0.5, 0.06);
+      n.connect(f); f.connect(g); g.connect(this.fx); n.start(t); n.stop(t + 0.1);
+    }
+  }
+
+  chime() {
+    const t = this.now;
+    [880, 1318.5, 1760].forEach((f, i) => {
+      const o = this._osc('sine', f), g = this._gain(), st = t + i * 0.08;
+      this.env(g.gain, st, 0.005, 0.18, 1.6); o.connect(g); g.connect(this.fx); o.start(st); o.stop(st + 1.8);
+    });
+  }
+
+  heartbeat(vol = 0.5) {
+    [0, 0.2].forEach((off, i) => {
+      const t = this.now + off, o = this._osc('sine', 62), g = this._gain();
+      o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.15);
+      this.env(g.gain, t, 0.005, vol * (i ? 0.7 : 1), 0.18);
+      o.connect(g); g.connect(this.dry); o.start(t); o.stop(t + 0.3);
+    });
+  }
+
+  stinger() {
+    const t = this.now, lp = this._filt('lowpass', 400, 2), g = this._gain();
+    lp.frequency.exponentialRampToValueAtTime(5000, t + 0.25);
+    lp.frequency.exponentialRampToValueAtTime(800, t + 2.5);
+    this.env(g.gain, t, 0.04, 0.16, 2.6);
+    [311, 330, 349, 466, 494, 698, 740].forEach(f => {
+      const o = this._osc('sawtooth', f); o.detune.value = rnd(-15, 15);
+      o.connect(lp); o.start(t); o.stop(t + 3);
+    });
+    lp.connect(g); g.connect(this.fx);
+  }
+
+  // ---------- the lady ----------
+  moan(dest = this.ladyP) {
+    const t = this.now, dur = rnd(2.0, 3.2), f0 = rnd(190, 250);
+    const o = this._osc('triangle', f0);
+    o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.linearRampToValueAtTime(f0 * 0.7, t + dur);
+    const vib = this._osc('sine', 5.5), vg = this._gain(f0 * 0.035); vib.connect(vg); vg.connect(o.frequency);
+    const lp = this._filt('lowpass', 1000, 3), g = this._gain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.5);
+    g.gain.setValueAtTime(0.5, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(dest);
+    const n = this.noise(), bp = this._filt('bandpass', 1100, 2), ng = this._gain();
+    this.env(ng.gain, t, 0.5, 0.15, dur - 0.5); n.connect(bp); bp.connect(ng); ng.connect(dest);
+    [o, vib, n].forEach(s => { s.start(t); s.stop(t + dur + 0.1); });
+  }
+
+  whisper(dest = this.ladyP, vol = 0.9) {
+    const t = this.now, dur = rnd(1.4, 2.4), n = this.noise(), g = this._gain();
+    const am = new Float32Array(32).map(() => Math.pow(Math.random(), 1.5) * vol);
+    am[0] = 0; am[31] = 0;
+    g.gain.setValueCurveAtTime(am, t, dur);
+    [rnd(500, 900), rnd(1400, 2600), rnd(3000, 4500)].forEach(f => {
+      const bp = this._filt('bandpass', f, 9);
+      bp.frequency.setValueCurveAtTime(new Float32Array(10).map(() => f * rnd(0.7, 1.3)), t, dur);
+      n.connect(bp); bp.connect(g);
+    });
+    g.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + dur + 0.05);
+  }
+
+  hum(dest = this.ladyP) {
+    const t = this.now, notes = [0, 3, 7, 8, 7, 3, 2, 0, -2, 0], base = rnd(300, 340), nd = 0.55;
+    const o = this._osc('triangle', base), lp = this._filt('lowpass', 1300), g = this._gain();
+    notes.forEach((s, i) => o.frequency.setTargetAtTime(base * Math.pow(2, s / 12), t + i * nd, 0.05));
+    const vib = this._osc('sine', 5), vg = this._gain(6); vib.connect(vg); vg.connect(o.frequency);
+    const dur = notes.length * nd;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.3);
+    g.gain.setValueAtTime(0.28, t + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(dest);
+    [o, vib].forEach(s => { s.start(t); s.stop(t + dur + 0.1); });
+  }
+
+  hiss(dest = this.ladyP) {
+    const t = this.now, n = this.noise(), bp = this._filt('bandpass', rnd(700, 1100), 1.5), g = this._gain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    n.connect(bp); bp.connect(g); g.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.9);
+  }
+
+  shuffle(vol = 0.3, dest = this.ladyP) {
+    const t = this.now, n = this.noise(), lp = this._filt('lowpass', 450), g = this._gain();
+    this.env(g.gain, t, 0.05, vol, 0.25);
+    n.connect(lp); lp.connect(g); g.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.4);
+  }
+
+  scream(vol = 0.8, dest = this.ladyP, dur = 1.4) {
+    const t = this.now, ws = this.ctx.createWaveShaper(); ws.curve = this.distCurve;
+    const bp = this._filt('bandpass', 1700, 0.7), g = this._gain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04);
+    g.gain.setValueAtTime(vol, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    [620, 670, 735, 1240].forEach(f => {
+      const o = this._osc('sawtooth', f);
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.7, t + 0.25);
+      o.frequency.exponentialRampToValueAtTime(f * 0.8, t + dur);
+      const vib = this._osc('sine', rnd(9, 14)), vg = this._gain(f * 0.04); vib.connect(vg); vg.connect(o.frequency);
+      o.connect(ws); o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+    });
+    const n = this.noise(), hp = this._filt('highpass', 2000), ng = this._gain(0.4);
+    n.connect(hp); hp.connect(ng); ng.connect(g); n.start(t); n.stop(t + dur);
+    ws.connect(bp); bp.connect(g); g.connect(dest);
+  }
+
+  jumpscare() {
+    this.scream(1.0, this.fx, 2.0);
+    this.stinger();
+    const t = this.now, o = this._osc('sine', 60), g = this._gain();
+    o.frequency.exponentialRampToValueAtTime(28, t + 1.2);
+    this.env(g.gain, t, 0.01, 1.0, 1.4); o.connect(g); g.connect(this.dry); o.start(t); o.stop(t + 1.6);
+  }
+
+  // distant ambient scare at a world position
+  knock(x, y, z) {
+    const p = this.panner(x, y, z);
+    for (let i = 0; i < 3; i++) {
+      const t = this.now + i * rnd(0.35, 0.5), o = this._osc('sine', 80), g = this._gain();
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+      this.env(g.gain, t, 0.003, 0.8, 0.2); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.3);
+      const n = this.noise(), lp = this._filt('lowpass', 600), ng = this._gain();
+      this.env(ng.gain, t, 0.002, 0.5, 0.08); n.connect(lp); lp.connect(ng); ng.connect(p); n.start(t); n.stop(t + 0.15);
+    }
+    setTimeout(() => p.disconnect(), 3000);
+  }
+
+  doorCreakAt(x, y, z, vol = 0.5) {
+    const p = this.panner(x, y, z);
+    this.creak(vol, p, true);
+    setTimeout(() => p.disconnect(), 3000);
+  }
+
+  bigDoor() {
+    this.creak(0.5, this.fx, true);
+    setTimeout(() => this.creak(0.4, this.fx, true), 500);
+  }
+}
