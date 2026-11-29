@@ -40,6 +40,11 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - **One-use items:** extra hints, a firecracker to start the game with (it bangs for 4 seconds, a lure she can't resist), an old floor plan that reveals the whole map, and a protective charm that saves you from being caught once.
   - **Permanent upgrades:** soft slippers (quieter footsteps), iron lungs (run longer), a long-life battery and a wide flashlight lens.
 - **Flashlight battery:** your light drains over about three minutes, then dims, flickers and dies. Batteries (glowing green dots on the mini map) top it up.
+- **Other horrors roam the house.** They rarely hurt you, but they give you away to *her*:
+  - **The Physician** patrols with his lantern and rings his bell if he sees you.
+  - **The Girl** appears at the edge of your light, giggles and runs. Get too close and she screams.
+  - **The Crawler** drags itself through the dark. If it reaches you, it holds you in place and wails.
+  - **The Faceless** only moves when you aren't looking at it.
 - When she hears you, she whispers or hisses and comes to check, taking the stairs if she has to. If she **sees** you, she screams and chases you.
 - Your **flashlight** helps you see, but she can spot it from much farther away.
 - **The chapel** (upstairs, through the sewing room) is a **safe room**: close its door from the inside and it bolts. She can't get in. She'll pound on the door for a while, then give up.
@@ -93,6 +98,10 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - [Halloween Pumpkin - low poly](https://sketchfab.com/3d-models/b0aef49e4b7e400c91cac3aa252c2dc4) by KarolinaRenkiewicz
   - [Ghost Raven](https://sketchfab.com/3d-models/0a5014dc066548f7b746ccfdbb4f2d9a) by ASanches
   - [Spider](https://sketchfab.com/3d-models/7dd188c614044bcab9a64c25a0f186b3) by iamlookingforthebathroom
+  - [Creepy Girl](https://sketchfab.com/3d-models/a53c3a6398a34a5186bce4803ee8eef0) by malgorzatariot
+  - [Plague Doctor](https://sketchfab.com/3d-models/41f7a1dfd6984135b876f334908e3ca4) by BeardenInc
+  - [Animated Injured Zombie Crawling Loop](https://sketchfab.com/3d-models/92e32f2303fa4a339590c243fd6c505a) by LasquetiSpice
+  - [Faceless_horror](https://sketchfab.com/3d-models/d0c3c5338db44c07918667863c3cf86c) by THEKICK34
 - Paintings (public domain, via Wikimedia Commons): Francisco Goya, *Saturn Devouring His Son* and *Witches' Sabbath*; Henry Fuseli, *The Nightmare*; Arnold Böcklin, *Isle of the Dead*.
 - Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

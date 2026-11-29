@@ -295,3 +295,82 @@ export function possessedFace() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+// A worn Persian-style rug: field, medallion, corner pieces, layered borders and fringes.
+const RUG_PALETTES = [
+  { field: '#5e1414', dark: '#2a0808', light: '#c8a46a', accent: '#1f3352', mid: '#8a3a24' },
+  { field: '#1c2c48', dark: '#0c1424', light: '#c9b27c', accent: '#7a1c1c', mid: '#3d5a7a' },
+  { field: '#24341f', dark: '#0f170c', light: '#c2a66c', accent: '#6e1d1d', mid: '#4f6338' },
+  { field: '#4a1f2e', dark: '#220c14', light: '#d0b483', accent: '#26404e', mid: '#7a3b4c' },
+];
+export function rug(seed = 0, w = 512, h = 768) {
+  const p = RUG_PALETTES[seed % RUG_PALETTES.length];
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = p.dark; g.fillRect(0, 0, w, h);
+  const band = (inset, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(inset, inset, w - inset * 2, h - inset * 2); };
+  g.fillStyle = p.field; g.fillRect(48, 48, w - 96, h - 96);
+  band(18, p.light, 6); band(34, p.accent, 10); band(52, p.light, 3);
+  // border motif: little diamonds
+  g.fillStyle = p.light;
+  for (let x = 40; x < w - 30; x += 22) for (const y of [34, h - 34]) { g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.fill(); }
+  for (let y = 40; y < h - 30; y += 22) for (const x of [34, w - 34]) { g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.fill(); }
+  // field pattern: tiny repeated flowers
+  g.fillStyle = p.mid;
+  for (let y = 80; y < h - 70; y += 34) for (let x = 80 + ((y / 34) % 2) * 17; x < w - 70; x += 34) { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); }
+  // central medallion
+  const cxm = w / 2, cym = h / 2;
+  for (const [rx, ry, col] of [[150, 210, p.light], [136, 194, p.accent], [110, 160, p.mid], [70, 100, p.light], [52, 76, p.dark]]) {
+    g.fillStyle = col; g.beginPath();
+    for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 2, rr = i % 2 ? 0.86 : 1; g.lineTo(cxm + Math.cos(a) * rx * rr, cym + Math.sin(a) * ry * rr); }
+    g.fill();
+  }
+  // corner quarter-medallions
+  g.fillStyle = p.accent;
+  for (const [x, y] of [[56, 56], [w - 56, 56], [56, h - 56], [w - 56, h - 56]]) { g.beginPath(); g.ellipse(x, y, 40, 52, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = p.light; for (const [x, y] of [[56, 56], [w - 56, 56], [56, h - 56], [w - 56, h - 56]]) { g.beginPath(); g.ellipse(x, y, 18, 24, 0, 0, Math.PI * 2); g.fill(); }
+  // wear, fading and dirt
+  for (let i = 0; i < 30; i++) {
+    const x = Math.random() * w, y = Math.random() * h, r = 20 + Math.random() * 90, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${Math.random() < 0.5 ? '0,0,0' : '200,180,150'},${0.12 + Math.random() * 0.18})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  speckle(g, w, h, 26);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// A long hall runner; repeat it along its length.
+export function runner() {
+  const w = 256, h = 512, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = '#4a1010'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c4a066'; g.fillRect(14, 0, 8, h); g.fillRect(w - 22, 0, 8, h);
+  g.fillStyle = '#1d2f4a'; g.fillRect(28, 0, 14, h); g.fillRect(w - 42, 0, 14, h);
+  g.fillStyle = '#c4a066';
+  for (let y = 32; y < h; y += 128) { g.beginPath(); g.moveTo(w / 2, y - 40); g.lineTo(w / 2 + 50, y + 24); g.lineTo(w / 2, y + 88); g.lineTo(w / 2 - 50, y + 24); g.fill(); }
+  g.fillStyle = '#7a2a1c';
+  for (let y = 32; y < h; y += 128) { g.beginPath(); g.moveTo(w / 2, y - 18); g.lineTo(w / 2 + 26, y + 24); g.lineTo(w / 2, y + 66); g.lineTo(w / 2 - 26, y + 24); g.fill(); }
+  stains(g, w, h, 10, 0.4);
+  speckle(g, w, h, 24);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+// Bookcase front: shelves of old book spines.
+export function bookcase() {
+  const w = 256, h = 384, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = '#1e120a'; g.fillRect(0, 0, w, h);
+  const cols = ['#4a1a12', '#1d2b3a', '#2d3a1c', '#5a4220', '#3a1228', '#6a5a3a', '#22201c'];
+  for (let s = 0; s < 5; s++) {
+    const y0 = 10 + s * 74, y1 = y0 + 62;
+    g.fillStyle = '#0c0705'; g.fillRect(10, y0, w - 20, 62);
+    let x = 12;
+    while (x < w - 16) {
+      const bw = 6 + Math.random() * 12, bh = 40 + Math.random() * 20;
+      if (Math.random() < 0.08) { x += bw; continue; }
+      g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y1 - bh, bw - 1, bh);
+      g.fillStyle = 'rgba(210,180,120,0.35)'; g.fillRect(x + 1, y1 - bh + 6, bw - 3, 2); g.fillRect(x + 1, y1 - 10, bw - 3, 2);
+      x += bw;
+    }
+    g.fillStyle = '#3a2414'; g.fillRect(6, y1, w - 12, 8);
+  }
+  stains(g, w, h, 6, 0.4);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}

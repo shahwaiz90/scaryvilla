@@ -341,6 +341,7 @@ function buildWorld() {
   buildStairs();
   buildGrandChandelier();
   placeProps();
+  decorate();
   keyCells.forEach(([f, r, c]) => buildKey(f, cx(c) + rnd(-0.5, 0.5), cz(r) + rnd(-0.5, 0.5)));
 }
 
@@ -873,6 +874,94 @@ function updateProps(dt) {
       if (!looking && dP > 3 && Math.random() < dt * 0.15) p.g.rotation.y += rnd(-0.6, 0.6);
     }
   }
+}
+
+// ============================================================ rugs, runners and furniture so no room feels empty
+function decorate() {
+  const keyset = new Set([...keyCells.map(k => key(...k)), ...ITEMS.map(it => key(it.where[0], it.where[1], it.where[2]))]);   // never cover keys or story items
+  const rugMats = [0, 1, 2, 3].map(i => new THREE.MeshStandardMaterial({ map: TX.rug(i), roughness: 0.95 }));
+  const runnerTex = TX.runner(), runnerMat = (len) => { const t = runnerTex.clone(); t.needsUpdate = true; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, len / 1.7); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }); };
+  const corridors = new Set(['main hall', 'upstairs corridor']);
+  const stairIn = (f, x0, x1, z0, z1) => { for (let x = x0; x <= x1; x += 0.6) for (let z = z0; z <= z1; z += 0.6) if (stairAt(...cellOf(x, z))) return true; return false; };
+  // a rug in the middle of each room
+  ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
+    if (corridors.has(name) || name === SAFE_ROOM.room || name.startsWith('balcony')) return;
+    const w = Math.min((c1 - c0 + 1) * S - 1.6, 4.4), d = Math.min((r1 - r0 + 1) * S - 1.6, 3.2);
+    if (w < 1.4 || d < 1.4) return;
+    let x = cx((c0 + c1) / 2), z = cz((r0 + r1) / 2);
+    if (name === 'foyer') z = cz(20);
+    for (const shift of [0, 1, -1, 2, -2]) {
+      const xs = x + shift * S * 0.5;
+      if (!stairIn(f, xs - w / 2, xs + w / 2, z - d / 2, z + d / 2)) { x = xs; break; }
+      if (shift === -2) return;
+    }
+    const long = w >= d, rug = new THREE.Mesh(new THREE.PlaneGeometry(long ? d : w, long ? w : d), rugMats[i % 4]);
+    rug.rotation.x = -Math.PI / 2; if (long) rug.rotation.z = Math.PI / 2;
+    rug.position.set(x, fy(f) + 0.003, z); rug.receiveShadow = true; scene.add(rug);
+  });
+  // runners down the halls and the gallery
+  const run = (f, x0, x1, z, wid = 1.3) => {
+    const len = x1 - x0, m2 = new THREE.Mesh(new THREE.PlaneGeometry(wid, len), runnerMat(len));
+    m2.rotation.x = -Math.PI / 2; m2.rotation.z = Math.PI / 2; m2.position.set((x0 + x1) / 2, fy(f) + 0.003, z); m2.receiveShadow = true; scene.add(m2);
+  };
+  run(0, cx(1) - 0.6, cx(29) + 0.6, cz(8)); run(1, cx(1) - 0.6, cx(29) + 0.6, cz(8)); run(1, cx(7) - 0.4, cx(17) + 0.4, cz(12), 1.1);
+  const foyerRun = new THREE.Mesh(new THREE.PlaneGeometry(1.4, S * 2.4), runnerMat(S * 2.4)); foyerRun.rotation.x = -Math.PI / 2; foyerRun.position.set(cx(12), 0.003, cz(20.4)); scene.add(foyerRun);
+
+  // furniture along the walls
+  const free = (f, r, c) => {
+    if (ch(f, r, c) !== '.' || stairAt(r, c) || furniture.has(key(f, r, c)) || propCells.has(key(f, r, c)) || keyset.has(key(f, r, c))) return false;
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (ch(f, r + dr, c + dc) === 'D' || stairAt(r + dr, c + dc)) return false;
+    return backToWall(f, r, c).wall;
+  };
+  const book = new THREE.MeshStandardMaterial({ map: TX.bookcase(), roughness: 0.85 });
+  const cushion = new THREE.MeshStandardMaterial({ color: 0x5a1416, roughness: 1 });
+  const clay = new THREE.MeshStandardMaterial({ color: 0x6a3a24, roughness: 0.9 });
+  const PIECES = {
+    console: [1.3, 0.45, g => {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 0.42), darkWood); top.position.y = 0.86; g.add(top);
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.03, 0.36), darkWood); shelf.position.y = 0.25; g.add(shelf);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.86, 0.05), darkWood); leg.position.set(sx * 0.6, 0.43, sz * 0.17); g.add(leg); }
+      for (const sx of [-0.4, 0.35]) {
+        const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.2 + Math.random() * 0.1, 8), candleMat); cd.position.set(sx, 0.99, 0); g.add(cd);
+        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.045, 6), flameMat); fl.position.set(sx, 1.13, 0); g.add(fl);
+      }
+    }],
+    bench: [1.4, 0.5, g => {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.45), darkWood); seat.position.y = 0.44; g.add(seat);
+      const cu = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.4), cushion); cu.position.y = 0.51; g.add(cu);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.05), darkWood); back.position.set(0, 0.75, -0.2); g.add(back);
+      for (const sx of [-0.62, 0.62]) for (const sz of [-0.17, 0.17]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), darkWood); leg.position.set(sx, 0.21, sz); g.add(leg); }
+    }],
+    bookcase: [1.5, 0.45, g => {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.42), darkWood); body.position.y = 1.15; g.add(body);
+      const front = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 2.12), book); front.position.set(0, 1.15, 0.212); g.add(front);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.48), darkWood); crown.position.y = 2.33; g.add(crown);
+    }],
+    plant: [0.5, 0.5, g => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.4, 14), clay); pot.position.y = 0.2; g.add(pot);
+      const stick = new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 1 });
+      for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.012, 0.6 + Math.random() * 0.5, 5), stick); b.position.set(rnd(-0.06, 0.06), 0.65, rnd(-0.06, 0.06)); b.rotation.set(rnd(-0.5, 0.5), 0, rnd(-0.5, 0.5)); g.add(b); }
+    }],
+  };
+  const place = (kind, f, r, c) => {
+    const [w, d, build] = PIECES[kind], g = new THREE.Group(); build(g);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(g); placeFootprint(f, r, c, w, d, g); propCells.add(key(f, r, c));
+  };
+  // halls: something every few metres along both walls
+  const hallSeq = ['console', 'bench', 'plant', 'bookcase'];
+  for (const f of [0, 1]) for (const r of [7, 9]) {
+    let last = -9, n = (r + f) % 4;
+    for (let c = 2; c <= 28; c++) if (c - last >= 4 && free(f, r, c)) { place(hallSeq[n++ % 4], f, r, c); last = c; }
+  }
+  // rooms: a bookcase or two against a free wall
+  ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
+    if (corridors.has(name) || /bath|chapel|balcony|kitchen|pantry/.test(name)) return;
+    let placed = 0;
+    for (let r = r0; r <= r1 && placed < (name === 'library' || name === 'study' ? 3 : 1); r++) for (let c = c0; c <= c1 && placed < (name === 'library' || name === 'study' ? 3 : 1); c++) {
+      if ((r === r0 || r === r1 || c === c0 || c === c1) && (r + c + i) % 3 === 0 && free(f, r, c)) { place(i % 3 === 2 ? 'console' : 'bookcase', f, r, c); placed++; }
+    }
+  });
 }
 
 function buildLamp(f, x, z, grand = false) {
@@ -1949,6 +2038,183 @@ function updateVoices(dt) {
   speakFrom(convo, src, src.room);
 }
 
+// ============================================================ other horrors that roam the house
+// They rarely kill. They give you away: if they notice you, *she* knows where you are.
+const ROAMER_TYPES = {
+  physician: { model: 'r_doctor', height: 1.85, speed: 1.05, label: 'The Physician', dropBase: true },
+  girl:      { model: 'r_girl', height: 1.15, speed: 4.2, label: 'The Girl' },
+  crawler:   { model: 'r_crawler', maxDim: 1.7, speed: 0.75, label: 'The Crawler' },
+  faceless:  { model: 'r_faceless', height: 2.25, speed: 0, label: 'The Faceless' },
+};
+const roamers = [];
+function alertLady(x, z, f, why) {
+  if (state !== 'playing' || (story.active && story.ch === 1)) return;
+  L.lastKnown.set(x, fy(f), z); L.lastKnownF = f;
+  if (L.state !== 'chase') { L.state = 'investigate'; L.path = pathTo(f, x, z); L.grace = 0; }
+  lastHeard = { x: L.pos.x, z: L.pos.z, f: L.f, t: time };
+  if (why) toast(why, 3, true);
+}
+function randomCell(f, minDist, maxDist = 999) {
+  for (let i = 0; i < 80; i++) {
+    const ff = f ?? ((Math.random() * NF) | 0), r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
+    if (!'.lxgwqhbv'.includes(ch(ff, r, c)) || stairAt(r, c) || (story.active && roomAt(ff, cx(c), cz(r)) === SAFE_ROOM.room)) continue;
+    const d = Math.hypot(cx(c) - P.pos.x, cz(r) - P.pos.z) + (ff !== P.f ? 8 : 0);
+    if (d < minDist || d > maxDist) continue;
+    return [ff, r, c];
+  }
+  return null;
+}
+function spawnRoamer(kind) {
+  const T = ROAMER_TYPES[kind], at = randomCell(null, 14) || [1, 2, 2];
+  const R = { kind, T, f: at[0], pos: new THREE.Vector3(cx(at[2]), 0, cz(at[1])), y: fy(at[0]), facing: rnd(0, 6), path: [], mode: 'idle', t: rnd(5, 15), cool: 10, g: new THREE.Group(), seen: 0 };
+  scene.add(R.g); roamers.push(R);
+  loadProp(T.model).then(gltf => {
+    const obj = SkeletonUtils.clone(gltf.scene), inner = new THREE.Group(); inner.add(obj); R.g.add(inner);
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    if (T.dropBase) {   // the model comes on a display plinth: remove flat, wide parts
+      const drop = [];
+      obj.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, sx = b.max.x - b.min.x, sy = b.max.y - b.min.y, sz = b.max.z - b.min.z; if (sy < 0.2 * Math.max(sx, sz)) drop.push(o); });
+      drop.forEach(o => o.parent.remove(o));
+    }
+    if (gltf.animations.length) { R.mixer = new THREE.AnimationMixer(obj); R.action = R.mixer.clipAction(gltf.animations[0]); R.action.play(); R.mixer.update(0.4); }
+    // measure the animated pose, then scale to a real size with the feet on the floor
+    R.g.position.set(0, 0, 0); R.g.rotation.set(0, 0, 0); R.g.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(inner, true), size = box.getSize(new THREE.Vector3());
+    const s = T.height ? T.height / size.y : T.maxDim / Math.max(size.x, size.z);
+    inner.scale.setScalar(s); R.g.updateMatrixWorld(true); box.setFromObject(inner, true);
+    inner.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    R.inner = inner; R.ready = true;
+    if (kind === 'girl' || kind === 'faceless') R.g.visible = false;
+  }).catch(err => console.warn('roamer failed', kind, err));
+  return R;
+}
+// can this roamer see you? (short range, needs a clear line, mostly in front of it)
+function roamerSees(R, range, cone = 0.35) {
+  if (P.hidden || playerSafe() || R.f !== P.f || Math.abs(R.y - P.y) > 1.6) return false;
+  const dx = P.pos.x - R.pos.x, dz = P.pos.z - R.pos.z, d = Math.hypot(dx, dz);
+  if (d > (P.light ? range : range * 0.6)) return false;
+  if (d > 2 && (dx * Math.sin(R.facing) + dz * Math.cos(R.facing)) / d < cone) return false;
+  return los(P.f, R.pos.x, R.pos.z, P.pos.x, P.pos.z);
+}
+function playerLooksAt(R) {
+  if (R.f !== P.f || P.hidden) return false;
+  const v = new THREE.Vector3(); camera.getWorldDirection(v);
+  const to = new THREE.Vector3(R.pos.x - camera.position.x, R.y + 1.2 - camera.position.y, R.pos.z - camera.position.z);
+  const d = to.length(); to.normalize();
+  return v.dot(to) > 0.7 && d < 30 && los(P.f, P.pos.x, P.pos.z, R.pos.x, R.pos.z);
+}
+function roamerStep(R, tx, tz, speed, dt) {
+  const dx = tx - R.pos.x, dz = tz - R.pos.z, d = Math.hypot(dx, dz);
+  if (d < 1e-3) return 0;
+  const s = Math.min(d, speed * dt);
+  R.pos.x += dx / d * s; R.pos.z += dz / d * s;
+  const want = Math.atan2(dx, dz), df = ((want - R.facing + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  R.facing += df * Math.min(1, dt * 5);
+  const gnd = groundAt(R.pos.x, R.pos.z, R.f); R.y = gnd.y; R.f = gnd.f;
+  return d - s;
+}
+function roamerFollow(R, speed, dt) {
+  if (!R.path.length) return false;
+  const [f, r, c] = R.path[0];
+  if (ch(f, r, c) === 'D') {
+    const d = doors.get(key(f, r, c));
+    if (d && !d.open && !d.barred && !d.storyLocked && Math.hypot(d.x - R.pos.x, d.z - R.pos.z) < S * 0.95) { setDoor(d, true, R.pos); sound.doorCreakAt(d.x, fy(f) + 1.2, d.z, 0.35); }
+    if (d && d.barred) { R.path = []; return false; }
+  }
+  if (roamerStep(R, cx(c), cz(r), speed, dt) < 0.1) R.path.shift();
+  return true;
+}
+const roamerPath = (R, f, x, z) => bfs(nodeAt(R.pos.x, R.pos.z, R.f), nodeAt(x, z, f));
+function placeRoamer(R, at) { R.f = at[0]; R.pos.set(cx(at[2]), 0, cz(at[1])); R.y = fy(at[0]); R.path = []; }
+
+function updateRoamer(R, dt) {
+  if (!R.ready) return;
+  R.t -= dt; R.cool -= dt;
+  const dP = Math.hypot(P.pos.x - R.pos.x, P.pos.z - R.pos.z) + (R.f !== P.f ? 10 : 0);
+  let moving = 0;
+  if (R.kind === 'physician') {
+    // walks the halls with his lantern; if he spots you, he rings his bell
+    if (R.mode === 'ring') { if (R.t <= 0) R.mode = 'idle'; R.facing = Math.atan2(P.pos.x - R.pos.x, P.pos.z - R.pos.z); }
+    else {
+      if (!R.path.length) { const at = randomCell(R.f, 4, 30); if (at) R.path = roamerPath(R, at[0], cx(at[2]), cz(at[1])); }
+      moving = roamerFollow(R, R.T.speed, dt) ? R.T.speed : 0;
+      if (R.cool <= 0 && roamerSees(R, 10)) {
+        R.mode = 'ring'; R.t = 3; R.cool = 25;
+        sound.oneShot(R.pos.x, R.y + 1.5, R.pos.z, d => sound.bell(d, 0.9));
+        alertLady(P.pos.x, P.pos.z, P.f, 'The Physician rings his bell. She knows where you are!');
+      }
+    }
+  } else if (R.kind === 'girl') {
+    // she appears at the edge of your light, giggles, and runs; get too close and she screams
+    if (R.mode === 'idle' && R.t <= 0) {
+      const at = randomCell(P.f, 7, 15);
+      if (at && los(P.f, P.pos.x, P.pos.z, cx(at[2]), cz(at[1]))) {
+        placeRoamer(R, at); R.g.visible = true; R.mode = 'watch'; R.t = rnd(3, 5);
+        sound.oneShot(R.pos.x, R.y + 1, R.pos.z, d => sound.giggle(d, 0.7));
+      } else R.t = 2;
+    } else if (R.mode === 'watch') {
+      R.facing = Math.atan2(P.pos.x - R.pos.x, P.pos.z - R.pos.z);
+      if (dP < 2.2) {
+        R.mode = 'flee'; R.t = 1.4;
+        sound.oneShot(R.pos.x, R.y + 1, R.pos.z, d => sound.scream(0.6, d, 0.9));
+        alertLady(P.pos.x, P.pos.z, P.f, 'The Girl screams! She gives you away.');
+      } else if (dP < 5 || R.t <= 0) { R.mode = 'flee'; R.t = 1.4; sound.oneShot(R.pos.x, R.y + 1, R.pos.z, d => sound.giggle(d, 0.5)); }
+    } else if (R.mode === 'flee') {
+      const ax = R.pos.x - P.pos.x, az = R.pos.z - P.pos.z, n = Math.hypot(ax, az) || 1;
+      const nx = R.pos.x + ax / n * 2, nz = R.pos.z + az / n * 2;
+      if (!blocksSight(R.f, ...cellOf(nx, nz))) moving = R.T.speed, roamerStep(R, nx, nz, R.T.speed, dt);
+      if (R.t <= 0) { R.mode = 'idle'; R.g.visible = false; R.t = rnd(35, 70); }
+    }
+  } else if (R.kind === 'crawler') {
+    // drags itself through the dark; if it reaches you it holds on and wails
+    if (R.mode === 'grab') {
+      if (R.t <= 0) { R.mode = 'idle'; const at = randomCell(R.f, 16); if (at) placeRoamer(R, at); R.cool = 30; }
+    } else {
+      if (R.cool <= 0 && dP < 5 && R.f === P.f && !P.hidden && !playerSafe()) {
+        if (R.t <= 0) { R.path = roamerPath(R, P.f, P.pos.x, P.pos.z); R.t = 0.6; }
+      } else if (!R.path.length) { const at = randomCell(R.f, 3, 18); if (at) R.path = roamerPath(R, at[0], cx(at[2]), cz(at[1])); }
+      moving = roamerFollow(R, R.T.speed, dt) ? R.T.speed : 0;
+      if (R.cool <= 0 && dP < 0.9 && !P.hidden && !playerSafe()) {
+        R.mode = 'grab'; R.t = 2.6; P.grabbed = 2.4;
+        sound.oneShot(R.pos.x, R.y + 0.5, R.pos.z, d => sound.wail(d, 0.9));
+        alertLady(P.pos.x, P.pos.z, P.f, 'Something has your ankle! It wails for her…');
+      }
+    }
+  } else if (R.kind === 'faceless') {
+    // never moves while you look at it; look away and it is closer
+    if (R.mode === 'idle' && R.t <= 0) { const at = randomCell(P.f, 10, 20); if (at) { placeRoamer(R, at); R.g.visible = true; R.mode = 'stalk'; R.t = 4; } else R.t = 3; }
+    else if (R.mode === 'stalk') {
+      R.facing = Math.atan2(P.pos.x - R.pos.x, P.pos.z - R.pos.z);
+      const watched = playerLooksAt(R);
+      if (watched) R.seen += dt;
+      if (!watched && R.t <= 0 && R.f === P.f) {
+        R.t = rnd(3, 5);
+        // jump to a spot on its route that is genuinely closer to you (but never right next to you)
+        const path = roamerPath(R, P.f, P.pos.x, P.pos.z), d0 = Math.hypot(P.pos.x - R.pos.x, P.pos.z - R.pos.z);
+        const hop = path.find(([pf, pr, pc]) => { const dd = Math.hypot(cx(pc) - P.pos.x, cz(pr) - P.pos.z); return pf === P.f && dd <= d0 - 2.5 && dd >= 1.6; });
+        if (hop) { R.pos.set(cx(hop[2]), 0, cz(hop[1])); const gnd = groundAt(R.pos.x, R.pos.z, R.f); R.y = gnd.y; R.f = gnd.f; }
+      }
+      if (dP < 1.8 && watched) {
+        sound.oneShot(R.pos.x, R.y + 1.6, R.pos.z, d => sound.hiss(d));
+        toast('It was right in front of you…', 2.5, true);
+        if (Math.random() < 0.35) alertLady(P.pos.x, P.pos.z, P.f);
+        R.g.visible = false; R.mode = 'idle'; R.t = rnd(30, 60); R.seen = 0;
+      }
+      if (R.seen > 12 || R.f !== P.f) { R.g.visible = false; R.mode = 'idle'; R.t = rnd(20, 45); R.seen = 0; }
+    }
+  }
+  R.g.position.set(R.pos.x, R.y, R.pos.z); R.g.rotation.y = R.facing;
+  if (R.mixer) { R.action.timeScale = R.kind === 'faceless' ? 0 : R.kind === 'girl' ? (moving ? 1.6 : 0.35) : moving ? 1 : 0.15; R.mixer.update(dt); }
+}
+function updateRoamers(dt) {
+  if (story.active && story.ch < 2) { roamers.forEach(R => { R.g.visible = false; }); return; }
+  for (const R of roamers) {
+    if (R.kind !== 'girl' && R.kind !== 'faceless' && R.ready) R.g.visible = true;
+    updateRoamer(R, dt);
+  }
+}
+['physician', 'girl', 'crawler', 'faceless'].forEach(spawnRoamer);
+
 function hide(w) {
   const caught = L.state === 'chase' && time - L.lastSeen < 1.0 && ladyDist() < 12;
   P.hidden = { w, caught, lightWas: P.light };
@@ -2311,6 +2577,7 @@ function updatePlayer(dt) {
   if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) mx -= 1;
   if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) mx += 1;
   mx += touch.mx; mz += touch.my;
+  if (P.grabbed > 0) { P.grabbed -= dt; mx = mz = 0; }   // the crawler has you
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const moving = len > 0.1;
   const wantsRun = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || touch.run) && moving && P.stamina > 0.05;
@@ -2712,6 +2979,7 @@ function loop() {
     updateLady(dt);
     updateStory(dt);
     updateVoices(dt);
+    updateRoamers(dt);
   } else if (state === 'menu') {
     camera.position.set(P.pos.x, P.y + 1.6, P.pos.z);
     camera.rotation.set(Math.sin(time * 0.2) * 0.05 + 0.15, P.yaw + Math.PI + Math.sin(time * 0.15) * 0.5, 0);
@@ -2736,5 +3004,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
-  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
+window.__game = { roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); updateRoamers(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

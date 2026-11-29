@@ -5,12 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Scary Villa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Creepster&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@500;700&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
 <style>
-  :root { --red: #b3221c; --bone: #d8cfbf; }
+  :root {
+    /* Ashgrove palette: ink, parchment, oxblood, tarnished gold, moonlight */
+    --ink: #0a0807; --ink-2: #15100d; --parchment: #e7dcc4; --bone: #d9ccb2; --smoke: rgba(231,220,196,.62);
+    --red: #8f1d1b; --blood: #b3261f; --gold: #b8925a; --gold-light: #d8b97f; --moon: #a9bdd6;
+    --serif: 'IM Fell English', 'Iowan Old Style', Georgia, serif;
+    --caps: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+    --display: 'Cinzel Decorative', 'Cinzel', 'Trajan Pro', Georgia, serif;
+    --label: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--bone);
-    font-family: 'Special Elite', 'Courier New', monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; background: var(--ink); overflow: hidden; color: var(--parchment);
+    font-family: var(--serif); user-select: none; -webkit-user-select: none; touch-action: none; }
   #game { position: fixed; inset: 0; }
   canvas { display: block; }
   .hidden { display: none !important; }
@@ -47,7 +55,7 @@
   #listen { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; padding: 14px 22px; background: rgba(0,0,0,.55); border: 1px solid rgba(216,207,191,.2); max-width: 86vw; }
   #listen .ear { font-size: 11px; letter-spacing: 4px; opacity: .6; margin-bottom: 6px; }
   #listenText { font-size: 20px; }
-  #listen.danger #listenText { color: #e0413a; font-family: 'Creepster', cursive; font-size: 28px; letter-spacing: 1px; }
+  #listen.danger #listenText { color: var(--blood); font-family: var(--caps); font-style: italic; font-size: 26px; }
   body.touch #holding { bottom: 210px; font-size: 11px; }
   #minimap { position: absolute; right: 18px; top: 18px; border: 1px solid rgba(216,207,191,.25); background: rgba(0,0,0,.55); box-shadow: 0 0 18px #000; opacity: .9; }
   #minimap.off, #floorLabel.off { display: none; }
@@ -55,7 +63,7 @@
   #stance { position: absolute; left: 22px; top: 58px; font-size: 13px; letter-spacing: 3px; opacity: .7; }
   #coinsHud { position: absolute; left: 132px; top: 22px; font-size: 18px; color: #ffd060; text-shadow: 0 0 6px #000; }
   #hintHud { position: absolute; left: 22px; top: 80px; font-size: 13px; letter-spacing: 2px; opacity: .8; }
-  .hudBtn { position: absolute; left: 18px; top: 104px; pointer-events: auto; font-family: 'Special Elite', monospace; font-size: 12px; letter-spacing: 1px; padding: 4px 9px; border: 1px solid rgba(216,207,191,.3); background: rgba(0,0,0,.45); color: inherit; }
+  .hudBtn { position: absolute; left: 18px; top: 104px; pointer-events: auto; font-family: var(--serif); font-size: 12px; letter-spacing: 1px; padding: 4px 9px; border: 1px solid rgba(216,207,191,.3); background: rgba(0,0,0,.45); color: inherit; }
   .hudBtn:hover { background: rgba(0,0,0,.7); color: inherit; box-shadow: none; }
   .soundBtn.off { opacity: .7; }
   body.touch .hudBtn { top: 112px; font-size: 13px; padding: 6px 10px; }
@@ -65,29 +73,27 @@
   #hintArrow { font-size: 54px; color: #ffd060; text-shadow: 0 0 18px rgba(255,200,80,.8); display: inline-block; transform-origin: 50% 50%; margin-bottom: 4px; }
   #hintArrow { rotate: -90deg; font-family: Arial, 'Segoe UI Symbol', sans-serif; font-size: 64px; line-height: 1; }
   #hintText { font-size: 18px; background: rgba(0,0,0,.55); padding: 6px 14px; }
-  #hintBox.danger #hintText { color: #e0413a; }
-  #hintBox.danger #hintArrow { color: #e0413a; text-shadow: 0 0 18px rgba(220,40,30,.8); }
+  #hintBox.danger #hintText { color: var(--blood); }
+  #hintBox.danger #hintArrow { color: var(--blood); text-shadow: 0 0 18px rgba(220,40,30,.8); }
   .btnRow { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
-  button.alt { border-color: #b8902a; font-size: 24px; }
-  button.alt:hover { background: #b8902a; }
   #store { overflow-y: auto; justify-content: flex-start; padding-top: 30px; }
-  #store h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(40px, 9vw, 80px); margin: 0; color: #d8a640; }
+  #store h2 { font-family: var(--display); font-weight: 400; font-size: clamp(40px, 9vw, 80px); margin: 0; color: var(--gold-light); }
   #storeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; width: min(940px, 100%); margin: 6px 0 22px; }
   .item { border: 1px solid rgba(216,207,191,.2); background: rgba(20,10,8,.75); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 6px; }
   .item.owned { border-color: rgba(120,200,120,.4); }
   .item .icon { font-size: 34px; }
-  .item .name { font-size: 18px; color: #e6c27a; }
+  .item .name { font-size: 18px; color: var(--gold-light); }
   .item .desc { font-size: 13px; opacity: .8; line-height: 1.45; flex: 1; }
   .item .have { font-size: 11px; letter-spacing: 2px; opacity: .6; }
-  .item .buy { font-family: 'Special Elite', monospace; font-size: 16px; padding: 6px 10px; border-color: #b8902a; }
+  .item .buy { font-family: var(--serif); font-size: 16px; padding: 6px 10px; border-color: var(--gold); }
   .item .buy:disabled { opacity: .35; cursor: default; background: transparent; color: inherit; box-shadow: none; }
   .tbtns .dim { opacity: .35; }
   body.touch #coinsHud { top: 18px; }
   #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 22px; text-align: center; max-width: 90vw;
     opacity: 0; transition: opacity .5s; text-shadow: 0 0 8px #000; }
   #toast.show { opacity: 1; }
-  #toast.danger { color: #e0413a; font-family: 'Creepster', cursive; font-size: 34px; letter-spacing: 2px; }
-  #objective { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 14px; letter-spacing: 1px; color: #e6c27a; text-shadow: 0 0 6px #000; max-width: 60vw; text-align: center; }
+  #toast.danger { color: var(--blood); font-family: var(--caps); font-style: italic; font-size: 30px; letter-spacing: 1px; text-shadow: 0 0 14px rgba(0,0,0,.9), 0 0 2px #000; }
+  #objective { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 14px; letter-spacing: 1px; color: var(--gold-light); text-shadow: 0 0 6px #000; max-width: 60vw; text-align: center; }
   #objective.flash { animation: objFlash 1.6s; }
   #voiceSub { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); text-align: center; max-width: 80vw; opacity: 0; transition: opacity .4s; text-shadow: 0 0 8px #000, 0 0 2px #000; }
   #voiceSub.show { opacity: 1; }
@@ -95,12 +101,12 @@
   #voiceSub .vwho { display: block; font-size: 11px; letter-spacing: 2px; opacity: .6; margin-top: 3px; text-transform: uppercase; }
   body.touch #voiceSub { bottom: 230px; }
   body.touch #voiceSub .vtext { font-size: 15px; }
-  @keyframes objFlash { 0% { color: #fff; transform: translateX(-50%) scale(1.15); } 100% { color: #e6c27a; transform: translateX(-50%) scale(1); } }
+  @keyframes objFlash { 0% { color: #fff; transform: translateX(-50%) scale(1.15); } 100% { color: var(--gold-light); transform: translateX(-50%) scale(1); } }
   body:not(.story) .storyOnly { display: none !important; }
   body.story #keys { display: none; }
   body.touch #objective { top: 160px; left: 22px; transform: none; max-width: 52vw; text-align: left; font-size: 12px; }
   .chapNum { font-size: 13px; letter-spacing: 6px; opacity: .6; text-transform: uppercase; }
-  #chapterCard h2, #ending h2, #journal h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(42px, 9vw, 88px); margin: 4px 0 10px; color: #d8cfbf; }
+  #chapterCard h2, #ending h2, #journal h2 { font-family: var(--display); font-weight: 400; font-size: clamp(42px, 9vw, 88px); margin: 4px 0 10px; color: #d8cfbf; }
   #ending h2 { color: #cfe0ff; }
   .chapText { white-space: pre-line; max-width: 620px; font-size: 17px; }
   #chapterCard, #reader, #journal, #ending { background: radial-gradient(ellipse at center, rgba(10,6,4,.85), rgba(0,0,0,.97)); }
@@ -108,25 +114,28 @@
   .paper h3 { margin: 0 0 12px; font-size: 18px; border-bottom: 1px solid rgba(60,40,20,.3); padding-bottom: 8px; }
   .journalWrap { display: flex; gap: 16px; width: min(900px, 100%); align-items: flex-start; flex-wrap: wrap; justify-content: center; }
   #journalList { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
-  .jItem { font-family: 'Special Elite', monospace; font-size: 14px; padding: 8px 12px; text-align: left; border-color: rgba(216,207,191,.35); }
+  .jItem { font-family: var(--serif); font-size: 14px; padding: 8px 12px; text-align: left; border-color: rgba(216,207,191,.35); }
   #restartStory { color: inherit; margin-top: 8px; }
 
   /* screens */
   .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
-    background: radial-gradient(ellipse at center, rgba(20,0,0,.55), rgba(0,0,0,.92)); text-align: center; padding: 16px; z-index: 10; }
-  h1 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(56px, 13vw, 140px); margin: 0; color: var(--red);
+    background: radial-gradient(ellipse at 50% 40%, rgba(42,10,8,.62), rgba(10,8,7,.95) 70%); text-align: center; padding: 16px; z-index: 10; }
+  h1 { font-family: var(--display); font-weight: 900; letter-spacing: 2px; font-size: clamp(56px, 13vw, 140px); margin: 0; color: var(--red);
     letter-spacing: 4px; text-shadow: 0 0 30px rgba(180,0,0,.6), 0 4px 0 #300; animation: pulse 3s infinite; }
   @keyframes pulse { 50% { text-shadow: 0 0 50px rgba(220,0,0,.8), 0 4px 0 #300; opacity: .85 } }
   .story { max-width: 560px; line-height: 1.6; font-size: 16px; opacity: .85; margin: 10px 0 18px; }
   .controls { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 14px; opacity: .75; margin-bottom: 24px; text-align: left; }
-  .controls b { color: #e6c27a; font-weight: 400; }
-  button { font-family: 'Creepster', cursive; font-size: 30px; letter-spacing: 3px; color: var(--bone); background: transparent;
-    border: 2px solid var(--red); padding: 10px 34px; cursor: pointer; transition: all .2s; }
-  button:hover { background: var(--red); color: #000; box-shadow: 0 0 30px rgba(180,0,0,.6); }
+  .controls b { color: var(--gold-light); font-family: var(--label); font-weight: 500; font-size: .85em; letter-spacing: 1px; }
+  button { font-family: var(--label); font-weight: 700; font-size: 19px; letter-spacing: 3px; text-transform: uppercase; color: var(--parchment);
+    background: linear-gradient(180deg, rgba(143,29,27,.28), rgba(20,10,8,.6)); border: 1px solid var(--red); outline: 1px solid rgba(184,146,90,.25); outline-offset: 3px;
+    padding: 12px 30px; cursor: pointer; transition: all .2s; }
+  button:hover { background: var(--red); color: var(--parchment); box-shadow: 0 0 28px rgba(143,29,27,.55); outline-color: var(--gold); }
+  button.alt { border-color: var(--gold); background: linear-gradient(180deg, rgba(184,146,90,.14), rgba(20,10,8,.6)); }
+  button.alt:hover { background: rgba(184,146,90,.85); color: var(--ink); }
   .small { font-size: 13px; opacity: .55; margin-top: 18px; }
   .credit { font-size: 11px; margin-top: 8px; }
   .credit a { color: inherit; }
-  #pause h2, #dead h2, #won h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(44px, 10vw, 96px); margin: 0 0 10px; }
+  #pause h2, #dead h2, #won h2 { font-family: var(--display); font-weight: 400; font-size: clamp(44px, 10vw, 96px); margin: 0 0 10px; }
   #dead h2 { color: var(--red); }
   #won h2 { color: #cfe0ff; text-shadow: 0 0 30px rgba(180,200,255,.5); }
   #pause { cursor: pointer; }
@@ -146,6 +155,30 @@
   body.touch #prompt { top: 62%; font-size: 16px; }
   body.touch #toast { top: 24%; font-size: 18px; }
   @media (max-width: 600px) { .controls { font-size: 12px; } .story { font-size: 14px; } }
+
+  /* --- Ashgrove theme polish --- */
+  .screen { overflow-y: auto; justify-content: safe center; }
+  #start h1 { margin-top: 8px; }
+  .story { font-size: 18px; color: var(--smoke); }
+  .story b { color: var(--parchment); font-family: var(--label); font-weight: 500; font-size: .85em; letter-spacing: 1px; }
+  .small, .credit { font-family: var(--serif); font-style: italic; color: var(--smoke); }
+  .chapNum, #stance, #holding, #floorLabel, #meters, #hintHud, .item .have, #voiceSub .vwho, .listen .ear, #listen .ear { font-family: var(--label); }
+  #keys span.got { filter: drop-shadow(0 0 6px var(--gold-light)); }
+  #objective { font-family: var(--caps); font-size: 16px; }
+  #voiceSub .vtext { font-family: var(--serif); color: var(--moon); }
+  .meter { border-color: rgba(184,146,90,.35); background: rgba(10,8,7,.55); }
+  #stamFill { background: #6f8296; }
+  #batFill { background: var(--gold-light) !important; }
+  .paper { font-family: var(--serif); font-size: 17px; background: linear-gradient(180deg, #e4d6b6, #d2c09a); }
+  .paper h3 { font-family: var(--caps); font-weight: 400; font-size: 21px; }
+  .item { background: linear-gradient(180deg, rgba(30,18,14,.85), rgba(12,9,8,.9)); border-color: rgba(184,146,90,.28); }
+  .item .name { font-family: var(--caps); font-size: 20px; }
+  .item .buy { font-family: var(--label); font-size: 14px; }
+  #pause h2, #dead h2, #won h2, #chapterCard h2, #ending h2, #journal h2, #store h2 { letter-spacing: 2px; text-shadow: 0 2px 0 #000, 0 0 30px rgba(0,0,0,.8); }
+  #dead h2 { color: var(--blood); }
+  #won h2, #ending h2 { color: var(--moon); }
+  #chapterCard h2 { color: var(--parchment); }
+  h1 { text-shadow: 0 3px 0 #2a0605, 0 0 40px rgba(143,29,27,.55); }
 </style>
 <script type="importmap">
 { "imports": {
@@ -231,7 +264,7 @@
   <div class="btnRow" style="margin-top:12px"><button class="soundBtn alt">🔊 Sound on</button><button class="voiceBtn alt">🗣 Voices on</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button></div>
   <div class="small">Headphones strongly recommended 🎧</div>
   <div class="small credit">Ghost model: <a href="https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd" target="_blank" rel="noopener">“Terrifying Hooded Horror Woman”</a> by PurplePoint, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>
-  <div class="small credit">Furniture and props: 31 CC BY 4.0 models from Sketchfab by kbangart, tiiatuulia, RenendStudio, bitgem, Wevensson, rukh3d, Lightningx, Vyacheslav_SD, MaX3Dd, asin10009, aamoreland87, .arthur, tamaldequezo, bloodtea, smaugthedeceiver, mervemacit, zekaarts, mookan, IZaRTaX, padmadev20051, AllanJayBranscombe, emmashanks, glowbox3d, Rickerson.Martines.Aparecido, DarrenMcnerney3D, Muko_Art, KarolinaRenkiewicz, ASanches and iamlookingforthebathroom · Paintings: Goya, Fuseli and Böcklin (public domain) · Textures: Poly Haven (CC0) · Voices: ElevenLabs</div>
+  <div class="small credit">Furniture, props and creatures: 35 CC BY 4.0 models from Sketchfab by kbangart, tiiatuulia, RenendStudio, bitgem, Wevensson, rukh3d, Lightningx, Vyacheslav_SD, MaX3Dd, asin10009, aamoreland87, .arthur, tamaldequezo, bloodtea, smaugthedeceiver, mervemacit, zekaarts, mookan, IZaRTaX, padmadev20051, AllanJayBranscombe, emmashanks, glowbox3d, Rickerson.Martines.Aparecido, DarrenMcnerney3D, Muko_Art, KarolinaRenkiewicz, ASanches, iamlookingforthebathroom, malgorzatariot, BeardenInc, LasquetiSpice and THEKICK34 · Paintings: Goya, Fuseli and Böcklin (public domain) · Textures: Poly Haven (CC0) · Voices: ElevenLabs</div>
 </div>
 
 <div id="pause" class="screen hidden">

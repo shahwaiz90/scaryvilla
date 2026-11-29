@@ -439,6 +439,39 @@ export class Sound {
     }));
   }
 
+  // the Physician's hand bell
+  bell(dest, vol = 0.8) {
+    for (let k = 0; k < 6; k++) {
+      const t = this.now + k * 0.22;
+      [1180, 2950, 4300].forEach((f, i) => {
+        const o = this._osc('sine', f * (1 + rnd(-0.004, 0.004))), g = this._gain();
+        this.env(g.gain, t, 0.002, vol * [0.35, 0.15, 0.06][i], 1.4 / (i + 1));
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 1.6);
+      });
+    }
+  }
+  // a little girl giggling
+  giggle(dest, vol = 0.6) {
+    const t0 = this.now, n = 5 + ((Math.random() * 4) | 0);
+    for (let k = 0; k < n; k++) {
+      const t = t0 + k * rnd(0.11, 0.16), f = rnd(780, 980) * (1 - k * 0.025);
+      const o = this._osc('triangle', f), g = this._gain(), bp = this._filt('bandpass', 2400, 2);
+      o.frequency.setValueAtTime(f * 1.15, t); o.frequency.exponentialRampToValueAtTime(f * 0.85, t + 0.09);
+      this.env(g.gain, t, 0.008, vol * 0.3, 0.08); o.connect(bp); bp.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.14);
+      const nz = this.noise(), hp = this._filt('highpass', 3500), ng = this._gain();
+      this.env(ng.gain, t, 0.005, vol * 0.08, 0.06); nz.connect(hp); hp.connect(ng); ng.connect(dest); nz.start(t, rnd(0, 1)); nz.stop(t + 0.1);
+    }
+  }
+  // the crawler's wail
+  wail(dest, vol = 0.8) {
+    const t = this.now, dur = 2.2, o = this._osc('sawtooth', 160), o2 = this._osc('sawtooth', 163);
+    [o, o2].forEach(x => { x.frequency.setValueAtTime(140, t); x.frequency.linearRampToValueAtTime(420, t + 0.5); x.frequency.linearRampToValueAtTime(110, t + dur); });
+    const bp = this._filt('bandpass', 900, 1.5), g = this._gain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(bp); o2.connect(bp); bp.connect(g); g.connect(dest);
+    [o, o2].forEach(x => { x.start(t); x.stop(t + dur + 0.05); });
+  }
+
   // ---------- the lady ----------
   moan(dest = this.ladyP) {
     const t = this.now, dur = rnd(2.0, 3.2), f0 = rnd(190, 250);
