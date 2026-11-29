@@ -26,6 +26,15 @@ export const PROP_MODELS = {
   wheelchair: { box: [0.75, 1.0, 1.0], collide: true },
   globe:      { box: [0.6, 1.1, 0.6],  collide: true },
   bathtub:    { box: [1.8, 0.75, 0.95], collide: true },
+  hm_sofa:      { box: [2.0, 1.15, 0.75], collide: true },
+  hm_fireplace: { box: [2.0, 1.5, 0.9],   collide: true },
+  ouija:        { box: [0.55, 0.06, 0.35] },
+  skullcandle:  { box: [0.22, 0.45, 0.22] },
+  cauldron:     { box: [0.8, 0.75, 0.8],  collide: true },
+  potions:      { box: [0.35, 0.35, 0.3] },
+  pumpkin:      { box: [0.45, 0.4, 0.45] },
+  raven:        { box: [0.35, 0.3, 0.3] },
+  spider:       { box: [0.6, 0.15, 0.6] },
 };
 
 export const PROP_CREDITS = [
@@ -36,11 +45,15 @@ export const PROP_CREDITS = [
   ['Coffin', 'bloodtea'], ['Fancy Mirror', 'smaugthedeceiver'], ['Rocking Horse', 'mervemacit'],
   ['Laughing Deer Trophy', 'zekaarts'], ['Lady Bust - Benlliure', 'mookan'], ['Vintage Dress Form', 'RenendStudio'],
   ['Vintage Wheelchair', 'IZaRTaX'], ['Globe', 'padmadev20051'], ['Bloody Bathtub - Game Ready', 'AllanJayBranscombe'],
+  ['Haunted Mansion - Sofa', 'emmashanks'], ['Haunted Mansion - Fireplace', 'emmashanks'], ['Ornate Ouija Board and Planchette', 'glowbox3d'],
+  ['Skull Candle', 'Rickerson.Martines.Aparecido'], ['Cauldron', 'DarrenMcnerney3D'], ['Old Fantasy Potions', 'Muko_Art'],
+  ['Halloween Pumpkin - low poly', 'KarolinaRenkiewicz'], ['Ghost Raven', 'ASanches'], ['Spider', 'iamlookingforthebathroom'],
 ];
 
 // [model, floor, row, col, options]
 //   wall: true      hang on the wall it backs onto, `y` = height of the bottom edge
-//   table: true     stand on the table in this cell
+//   table: true     stand on the table in this cell (dx: offset along the table)
+//   y: metres       lift it (e.g. a raven on top of a clock)
 //   side: 'n'|'e'|'w'|'s'  a chair at that side of the table in this cell, facing it
 //   front: metres   push out from the wall (e.g. to sit in front of a couch)
 //   inside: { model, box, yaw, y }   another model placed inside this one (a body in the bath)
@@ -71,4 +84,21 @@ export const PROPS = [
   ['rocker', 1, 21, 1],                                                          // servants' quarters
   ['doll', 1, 21, 24], ['horse', 1, 20, 27],                                     // playroom
   ['couch', 1, 21, 12],                                                          // balcony over the stairs
+  // ---------------- haunted extras
+  ['ouija', 0, 4, 22, { table: true, dx: 0.1 }], ['skullcandle', 0, 4, 22, { table: true, dx: -0.6 }],   // library table
+  ['skullcandle', 1, 3, 2, { table: true, dx: 0.5 }],                                                     // master bedroom table
+  ['potions', 0, 13, 15, { table: true, dx: 0.5 }],                                                       // dining table
+  ['cauldron', 0, 13, 3],                                                                                 // kitchen
+  ['hm_sofa', 0, 15, 26], ['hm_fireplace', 1, 1, 17],                                                     // east bedroom, guest room
+  ['pumpkin', 0, 21, 11], ['pumpkin', 0, 21, 13], ['pumpkin', 0, 18, 21],                                 // by the front door, nursery
+  ['raven', 0, 7, 15, { front: 0.06, y: 2.27 }],                                                          // perched on the hall clock
+  ['spider', 1, 5, 24],                                                                                   // attic corner
+];
+
+// Public-domain paintings (artists died centuries ago): [image, floor, row, col, width (m), aspect w/h]
+export const PAINTINGS = [
+  ['saturn', 0, 11, 9, 0.85, 418 / 768],     // Goya, Saturn Devouring His Son (1819-23) - dining room
+  ['isle', 0, 9, 6, 1.7, 768 / 409],         // Böcklin, Isle of the Dead (1883) - main hall
+  ['nightmare', 1, 5, 4, 1.3, 768 / 622],    // Fuseli, The Nightmare (1781) - master bedroom
+  ['sabbath', 1, 13, 15, 2.4, 768 / 243],    // Goya, Witches' Sabbath (1821-23) - gallery
 ];

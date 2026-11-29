@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { FLOORS, S, H, FH, ROOMS } from './map.js';
+import { FLOORS, S, H, FH, ROOMS, SAFE_ROOM } from './map.js';
 import * as TX from './textures.js';
 import { Sound } from './audio.js';
 import { buildLady } from './lady.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { PROP_MODELS, PROPS } from './props.js';
+import { PROP_MODELS, PROPS, PAINTINGS } from './props.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -94,6 +94,7 @@ const cellOf = (x, z) => [Math.round(z / S), Math.round(x / S)];
 const FLOORISH = '.xlvKbgwqh';
 
 let playerStart, ladyStart, exitCell;
+const closetCells = new Set();
 const keyCands = [];
 for (let f = 0; f < NF; f++) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const t = G[f][r][c];
@@ -101,6 +102,7 @@ for (let f = 0; f < NF; f++) for (let r = 0; r < ROWS; r++) for (let c = 0; c < 
   if (t === 'L') { ladyStart = [f, r, c]; G[f][r][c] = '.'; }
   if (t === 'K') { keyCands.push([f, r, c]); G[f][r][c] = '.'; }
   if (t === 'E') exitCell = [f, r, c];
+  if (t === 'O') { closetCells.add(key(f, r, c)); G[f][r][c] = 'W'; }
 }
 const KEYS_NEEDED = 3;
 keyCands.sort(() => Math.random() - 0.5);
@@ -459,6 +461,7 @@ function wardrobeFacing(f, r, c) {
 }
 
 function buildWardrobe(f, r, c) {
+  if (closetCells.has(key(f, r, c))) return buildCloset(f, r, c);
   const x = cx(c), z = cz(r), [dr, dc] = wardrobeFacing(f, r, c);
   const g = new THREE.Group(); g.position.set(x, fy(f), z); g.rotation.y = Math.atan2(dc, dr); scene.add(g);
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.8), darkWood);
@@ -475,6 +478,26 @@ function buildWardrobe(f, r, c) {
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), brass); knob.position.set(s * 0.06, 1.2, 0.45); g.add(knob);
   }
   const w = { f, r, c, x, z, dr, dc, group: g };
+  g.children.forEach(o => { o.userData = { type: 'wardrobe', w }; });
+  interactables.push(g);
+  wardrobes.set(key(f, r, c), w);
+}
+
+// a tall built-in closet against the wall, with louvred doors you can peer through
+function buildCloset(f, r, c) {
+  const { fr, fc } = backToWall(f, r, c), off = S / 2 - 0.4 - 0.04;
+  const x = cx(c) - fc * off, z = cz(r) - fr * off;
+  const g = new THREE.Group(); g.position.set(x, fy(f), z); g.rotation.y = Math.atan2(fc, fr); scene.add(g);
+  const paint = new THREE.MeshStandardMaterial({ color: 0x6f675c, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.6, 0.78), paint); body.position.y = 1.3; body.castShadow = body.receiveShadow = true; g.add(body);
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.14, 0.86), paint); crown.position.y = 2.64; g.add(crown);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x050403 });
+  for (const s of [-1, 1]) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.4, 0.04), paint); door.position.set(s * 0.41, 1.28, 0.4); g.add(door);
+    for (let k = 0; k < 20; k++) { const slat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.02, 0.01), dark); slat.position.set(s * 0.41, 1.25 + k * 0.05, 0.425); g.add(slat); }
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), brass); knob.position.set(s * 0.07, 1.2, 0.45); g.add(knob);
+  }
+  const w = { f, r, c, x, z, dr: fr, dc: fc, group: g, closet: true, hw: 0.86, hd: 0.4 };
   g.children.forEach(o => { o.userData = { type: 'wardrobe', w }; });
   interactables.push(g);
   wardrobes.set(key(f, r, c), w);
@@ -757,7 +780,7 @@ function placeProps() {
       const [pr, pc] = cellOf(inst.x, inst.z), k = key(f, pr, pc);
       furniture.set(k, [...(furniture.get(k) || []), [inst.x - 0.25, inst.x + 0.25, inst.z - 0.25, inst.z + 0.25]]);
     } else if (opt.table) {
-      inst.x = cx(c) - 0.55; inst.z = cz(r); g.position.set(inst.x, fy(f) + 0.84, inst.z);
+      inst.x = cx(c) + (opt.dx ?? -0.55); inst.z = cz(r); g.position.set(inst.x, fy(f) + 0.84, inst.z);
     } else if (opt.wall) {
       const { fr, fc } = backToWall(f, r, c);
       inst.x = cx(c) - fc * (S / 2 - d / 2 - 0.02); inst.z = cz(r) - fr * (S / 2 - d / 2 - 0.02);
@@ -767,7 +790,7 @@ function placeProps() {
     } else {
       const { fr, fc, wall } = backToWall(f, r, c), off = wall ? S / 2 - d / 2 - 0.08 - (opt.front || 0) : 0;
       inst.x = cx(c) - fc * off; inst.z = cz(r) - fr * off;
-      g.position.set(inst.x, fy(f), inst.z); g.rotation.y = Math.atan2(fc, fr);
+      g.position.set(inst.x, fy(f) + (opt.y || 0), inst.z); g.rotation.y = Math.atan2(fc, fr);
     }
     if (cfg.pedestal) {
       const ped = new THREE.Mesh(new THREE.BoxGeometry(0.42, cfg.pedestal, 0.42), new THREE.MeshStandardMaterial({ color: 0x8a8278, roughness: 0.6 }));
@@ -784,6 +807,30 @@ function placeProps() {
         q.holder.position.y = opt.inside.y || 0; p.holder.add(q.holder);
       }).catch(() => {});
     }).catch(err => console.warn('prop failed', name, err));
+  }
+  // public-domain horror paintings in gilded frames
+  const gilt = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 0.85, roughness: 0.35 });
+  for (const [img, f, r, c, w, aspect] of PAINTINGS) {
+    const { fr, fc } = backToWall(f, r, c), h = w / aspect, g = new THREE.Group();
+    g.position.set(cx(c) - fc * (S / 2 - 0.04), fy(f) + 1.75, cz(r) - fr * (S / 2 - 0.04)); g.rotation.y = Math.atan2(fc, fr);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.06), gilt); frame.castShadow = true; g.add(frame);
+    const tex = texLoader.load(`assets/paintings/${img}.jpg`); tex.colorSpace = THREE.SRGBColorSpace;
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }));
+    pic.position.z = 0.032; g.add(pic); scene.add(g);
+  }
+  // the chapel: a circle of salt and candles on the floor
+  const room = ROOMS.find(rm => rm[5] === SAFE_ROOM.room);
+  if (room) {
+    const [f, r0, r1, c0, c1] = room, x = cx((c0 + c1) / 2), z = cz((r0 + r1) / 2), y = fy(f);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.25, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8e2d4, transparent: true, opacity: 0.8 }));
+    ring.position.set(x, y + 0.01, z); scene.add(ring);
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2, cxp = x + Math.cos(a) * 1.2, czp = z + Math.sin(a) * 1.2;
+      const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.18 + Math.random() * 0.12, 8), candleMat); candle.position.set(cxp, y + 0.12, czp); scene.add(candle);
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 6), flameMat); fl.position.set(cxp, y + 0.3, czp); scene.add(fl);
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
+      spr.scale.setScalar(0.35); spr.position.set(cxp, y + 0.3, czp); scene.add(spr);
+    }
   }
   // real grandfather clocks and the grand chandelier replace the hand-built ones
   loadProp('clock').then(gltf => clocks.forEach(cl => {
@@ -987,7 +1034,7 @@ function cellBoxes(f, r, c) {
   if (stairAt(r, c)) return stairBoxes(f, r, c);
   const t = ch(f, r, c), x = cx(c), z = cz(r), h = S / 2;
   if (t === '#' || t === 'E') return [[x - h, x + h, z - h, z + h]];
-  if (t === 'W') { const w = wardrobes.get(key(f, r, c)); return w.dr ? [[x - 0.78, x + 0.78, z - 0.45, z + 0.45]] : [[x - 0.45, x + 0.45, z - 0.78, z + 0.78]]; }
+  if (t === 'W') { const w = wardrobes.get(key(f, r, c)), hw = w.hw || 0.78, hd = w.hd || 0.45; return w.dr ? [[w.x - hw, w.x + hw, w.z - hd, w.z + hd]] : [[w.x - hd, w.x + hd, w.z - hw, w.z + hw]]; }
   if (t === 'T') return [[x - 0.98, x + 0.98, z - 0.63, z + 0.63]];
   const fu = furniture.get(key(f, r, c)); if (fu) return fu;
   if (t === 'D') {
@@ -1033,6 +1080,7 @@ function los(f, ax, az, bx, bz) {
 
 // lady navigation graph: nodes are [floor,row,col]; stair cells belong to the ground floor graph
 function ladyPassable(f, r, c) {
+  if (safeDoor && safeDoor.barred && safeDoor.f === f && safeDoor.r === r && safeDoor.c === c) return false;   // bolted from inside
   const t = ch(f, r, c);
   if (t === '#' || t === 'W' || t === 'E') return false;
   if (f > 0 && stairAt(r, c)) return false;
@@ -1416,7 +1464,17 @@ function findFocus() {
 function interact() {
   const f = focus; if (!f) return;
   if (f.type === 'door') {
-    const d = f.door; setDoor(d, !d.open, P.pos);
+    const d = f.door;
+    if (d === safeDoor) {
+      const inside = inChapel();
+      if (d.barred && !inside) { sound.locked(); toast('It is bolted from the inside.', 2); return; }
+      setDoor(d, !d.open, P.pos);
+      d.barred = !d.open && inside;
+      if (d.barred) { sound.locked(); toast('You slide the bolt. She cannot get in here… while you stay inside.', 3.5); }
+      sound.creak(0.25, sound.fx, true);
+      return;
+    }
+    setDoor(d, !d.open, P.pos);
     sound.creak(P.crouch ? 0.18 : 0.4, sound.fx, true);
     makeNoise(d.x, d.z, P.crouch ? 3.5 : 7, 'door', d.f);
   } else if (f.type === 'key') {
@@ -1592,7 +1650,26 @@ function playPiano(pi, deliberate) {
   if (!deliberate) toast('You bumped the piano!', 2, true);
 }
 
+const safeDoor = doors.get(key(...SAFE_ROOM.door)) || null;
+const inChapel = () => roomAt(P.f, P.pos.x, P.pos.z) === SAFE_ROOM.room && !stairAt(...cellOf(P.pos.x, P.pos.z));
+const playerSafe = () => !!(safeDoor && safeDoor.barred && inChapel());
+// she reaches the bolted door, pounds on it for a while, then gives up
+function besiege(dt, speed) {
+  const [f, r, c] = SAFE_ROOM.door, d = safeDoor, ox = cx(c) - (d.dir === 'v' ? 1 : 0) * 1.7, oz = cz(r) - (d.dir === 'h' ? 1 : 0) * 1.7;   // just outside, in the next room
+  if (Math.hypot(ox - L.pos.x, oz - L.pos.z) > 0.5 || L.f !== f) {
+    L.repath -= dt; if (L.repath <= 0 || !L.path.length) { L.path = pathTo(f, ox, oz); L.repath = 0.6; }
+    if (!followPath(speed, dt) && L.f === f) stepToward(ox, oz, speed, dt, true);
+    return;
+  }
+  L.pound = (L.pound || 0) + dt; L.poundBeat = (L.poundBeat || 0) - dt;
+  L.facing = Math.atan2(d.x - L.pos.x, d.z - L.pos.z);
+  if (L.poundBeat <= 0) { L.poundBeat = rnd(0.5, 1.1); sound.knock(d.x, fy(f) + 1.3, d.z); d.pivot.rotation.y = rnd(-0.03, 0.03); if (Math.random() < 0.3) sound.hiss(); }
+  if (L.pound > 8) { L.pound = 0; L.state = 'wander'; L.path = []; L.grace = 6; toast('The pounding stops… for now.', 3); }
+  else if (L.pound < dt * 1.5) toast('She is pounding on the door!', 2.5, true);
+}
+
 function makeNoise(x, z, radius, kind, f = P.f) {
+  if (playerSafe() && kind !== 'lure' && kind !== 'world' && kind !== 'throw') radius *= 0.35;   // the chapel muffles you
   if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
   if (state !== 'playing') return;
   const d = Math.hypot(x - L.pos.x, z - L.pos.z, fy(f) - L.y);
@@ -1681,6 +1758,7 @@ function followPath(speed, dt) {
   const [f, r, c] = L.path[0];
   if (ch(f, r, c) === 'D') {
     const d = doors.get(key(f, r, c));
+    if (d.barred) { L.path = []; return false; }
     if (!d.open && Math.hypot(d.x - L.pos.x, d.z - L.pos.z) < S * 0.95) {
       setDoor(d, true, L.pos); sound.doorCreakAt(d.x, fy(f) + 1.2, d.z, 0.6);
     }
@@ -1739,6 +1817,7 @@ function updateLady(dt) {
       if (L.burstT <= 0) { L.burstT = rnd(2.5, 5); L.burst = Math.random() < 0.7 ? 0.55 : -0.4; if (L.burst > 0 && ladyDist() < 16) sound.hiss(); }
       if (L.burst > 0) { L.burst -= dt; speed *= 1.8; }        // a sudden lunge
       else if (L.burst < 0) { L.burst += dt; speed *= 0.15; }  // she freezes, twitching
+      if (playerSafe()) { besiege(dt, speed); break; }
       const since = time - L.lastSeen;
       if (P.hidden) {
         if (P.hidden.caught) {
@@ -1792,10 +1871,13 @@ function promptText(f) {
   if (!f) return '';
   const k = isTouch ? 'USE' : 'E';
   switch (f.type) {
-    case 'door': return f.door.open ? `[${k}] Close door` : (listening ? '' : `[${k}] Open door  ·  hold to listen`);
+    case 'door':
+      if (f.door === safeDoor && inChapel()) return f.door.open ? `[${k}] Close and bolt the door (safe room)` : (listening ? '' : `[${k}] Unbolt and open  ·  hold to listen`);
+      if (f.door === safeDoor && f.door.barred) return 'Bolted from the inside';
+      return f.door.open ? `[${k}] Close door` : (listening ? '' : `[${k}] Open door  ·  hold to listen`);
     case 'pickup': return f.pk.kind === 'battery' ? `[${k}] Take battery` : `[${k}] Pick up ${ITEM_NAMES[f.pk.kind]}${P.holding ? ' (swap)' : ''}`;
     case 'key': return `[${k}] Take key`;
-    case 'wardrobe': return `[${k}] Hide in wardrobe`;
+    case 'wardrobe': return `[${k}] Hide in ${f.w.closet ? 'closet' : 'wardrobe'}`;
     case 'unhide': return `[${k}] Leave wardrobe`;
     case 'piano': return `[${k}] Play the piano (very loud)`;
     case 'lure': return time < f.lu.until ? 'Playing…' : `[${k}] Wind up the ${f.lu.kind} (lures her here)`;
@@ -2313,5 +2395,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

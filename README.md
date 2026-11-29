@@ -36,7 +36,8 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - **Flashlight battery:** your light drains over about three minutes, then dims, flickers and dies. Batteries (glowing green dots on the mini map) top it up.
 - When she hears you, she whispers or hisses and comes to check, taking the stairs if she has to. If she **sees** you, she screams and chases you.
 - Your **flashlight** helps you see, but she can spot it from much farther away.
-- **Wardrobes** let you hide. If she watched you get in, she'll drag you out.
+- **The chapel** (upstairs, through the sewing room) is a **safe room**: close its door from the inside and it bolts. She can't get in. She'll pound on the door for a while, then give up.
+- **Wardrobes and built-in closets** let you hide. If she watched you get in, she'll drag you out.
 - The **mini map** (M) shows the floor you're on and reveals rooms as you explore them. When she's close, a solid dot means she's on your floor and a dashed ring means she's above or below you.
 - **Sound on/off:** use the speaker button on the start screen, the pause screen or the in-game HUD, or press N. Your choice is remembered.
 - All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones.
@@ -75,6 +76,16 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - [Vintage Wheelchair](https://sketchfab.com/3d-models/adab1b8afe8244d8a3796487160fec2e) by IZaRTaX
   - [Globe](https://sketchfab.com/3d-models/2d40c8805443463283c1b1547e50e650) by padmadev20051
   - [Bloody Bathtub - Game Ready](https://sketchfab.com/3d-models/d6c2486aa8344552830fbb0fb3abfc9d) by AllanJayBranscombe
+  - [Haunted Mansion - Sofa](https://sketchfab.com/3d-models/eaafa7c607914adc9de621391027e4b3) by emmashanks
+  - [Haunted Mansion - Fireplace](https://sketchfab.com/3d-models/ef34f6e6943c4d658f5629cb9cda55a8) by emmashanks
+  - [Ornate Ouija Board and Planchette](https://sketchfab.com/3d-models/4ae668353c3647ceb18e6ccc0f793af8) by glowbox3d
+  - [Skull Candle](https://sketchfab.com/3d-models/05b7d3d9b9584858a425bc2716fb726b) by Rickerson.Martines.Aparecido
+  - [Cauldron](https://sketchfab.com/3d-models/969634fbc14f40feb263409aa3c3ed5d) by DarrenMcnerney3D
+  - [Old Fantasy Potions](https://sketchfab.com/3d-models/0b0ffbbb5c454bb7879c6f476d3c009b) by Muko_Art
+  - [Halloween Pumpkin - low poly](https://sketchfab.com/3d-models/b0aef49e4b7e400c91cac3aa252c2dc4) by KarolinaRenkiewicz
+  - [Ghost Raven](https://sketchfab.com/3d-models/0a5014dc066548f7b746ccfdbb4f2d9a) by ASanches
+  - [Spider](https://sketchfab.com/3d-models/7dd188c614044bcab9a64c25a0f186b3) by iamlookingforthebathroom
+- Paintings (public domain, via Wikimedia Commons): Francisco Goya, *Saturn Devouring His Son* and *Witches' Sabbath*; Henry Fuseli, *The Nightmare*; Arnold Böcklin, *Isle of the Dead*.
 - Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

@@ -1,7 +1,8 @@
 // The mansion, one floor per grid. One character = one cell (S metres square).
 //
 //  #  wall           .  floor          D  door (open / close)     E  front door (exit)
-//  W  wardrobe       T  table          l  chandelier              K  possible key spot
+//  W  wardrobe       O  built-in closet (both hide you)
+//  T  table                  l  chandelier              K  possible key spot
 //  P  player start   L  lady start
 //  ^  stairs rising north (u south, { west, } east); a run of stair cells on the ground
 //     floor must have 'o' (open stairwell) above it on the upper floor, a free cell below
@@ -28,17 +29,17 @@ export const FLOORS = [
       '#.l..#..p....#..l..#....l.....#',
       '#..W.D...l...D..b..D..........#',
       '#....#...q.r.#..K..#..T....g..#',
-      '#..b.#.......#.....#....v.....#',
+      '#..b.#.......#O....#....v.....#',
       '##D######D######D#######D######',
       '#...x...a......c......a..b....#',
       '#....l.........g.........l....#',
       '#..v........h.x...j.....x.....#',
       '###D########D#######D######D###',
-      '#b....#...........#..w..#....K#',
+      '#b....#...........#..w..#O...K#',
       '#..l..D.....l.....D..l..#.....#',
       '#.w..v#..T.....T..#...g.D...W.#',
       '#..x..#####D#####.#..b..#.....#',
-      '#K....#...........#.....#..r..#',
+      '#K...O#...........#.....#..r..#',
       '###D###...x^^^....####D#####D##',
       '#.b...#..l.^^^.a..#...l....b..#',
       '#..l.^#.g..^^^....#.p.......K^#',
@@ -56,23 +57,23 @@ export const FLOORS = [
       '#...l.....#.l..#...l..#.a...l.#',
       '#.T....W..D....D..W...D..g....#',
       '#....x....#.v..#.....b#....r..#',
-      '#..m......#....#......#.x.....#',
+      '#..m......#....#O.....#.x.....#',
       '#####D############D#######D####',
       '#....a.....h.....x....a....j..#',
       '#...l..........b.........l....#',
       '#......g.......x.........w....#',
-      '###D########D########D#####D###',
+      '###D########D########D#########',
       '#q...K#...........#.....#....K#',
       '#..l..D.a...l...a.D..l..#..l..#',
-      '#.m..q#...........#...h.D..w..#',
+      '#.m..q#O..........#...h.D..w..#',
       '#..q..######D######.....#.....#',
       '#.....#...........#..b..#.....#',
-      '###D###....ooo....####D#####D##',
+      '###D###....ooo....####D########',
       '#..l..#....ooo....#...l...q...#',
       '#.W..o#....ooo....#.....m....o#',
       '#....o#...........#.q........o#',
       '#.x...#..a.....a..#....W......#',
-      '#..K..#...........#..h.....K..#',
+      '#..K..#...........#.Oh.....K..#',
       '###############################',
     ],
   },
@@ -86,6 +87,9 @@ export const ROOMS = [
   [0, 14, 21, 7, 17, 'foyer'], [0, 17, 21, 1, 5, 'pantry'], [0, 17, 21, 19, 29, 'nursery'],
   [1, 1, 5, 1, 9, 'master bedroom'], [1, 1, 5, 11, 14, 'master bathroom'], [1, 1, 5, 16, 21, 'guest room'], [1, 1, 5, 23, 29, 'attic'],
   [1, 7, 9, 1, 29, 'upstairs corridor'],
-  [1, 11, 15, 1, 5, 'upstairs nursery'], [1, 11, 13, 7, 17, 'gallery'], [1, 11, 15, 19, 23, 'sewing room'], [1, 11, 15, 25, 29, 'linen room'],
+  [1, 11, 15, 1, 5, 'upstairs nursery'], [1, 11, 13, 7, 17, 'gallery'], [1, 11, 15, 19, 23, 'sewing room'], [1, 11, 15, 25, 29, 'chapel'],
   [1, 14, 21, 7, 17, 'balcony over the foyer'], [1, 17, 21, 1, 5, "servants' quarters"], [1, 17, 21, 19, 29, 'playroom'],
 ];
+
+// The safe room: close its door from the inside and it bolts. She can't get in.
+export const SAFE_ROOM = { door: [1, 13, 24], room: 'chapel' };
