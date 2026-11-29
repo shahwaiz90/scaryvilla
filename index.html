@@ -179,6 +179,31 @@
   #won h2, #ending h2 { color: var(--moon); }
   #chapterCard h2 { color: var(--parchment); }
   h1 { text-shadow: 0 3px 0 #2a0605, 0 0 40px rgba(143,29,27,.55); }
+
+  /* --- phone HUD layout (overrides the rules above) --- */
+  body.touch #keys { top: 12px; left: 14px; font-size: 22px; letter-spacing: 4px; }
+  body.touch #coinsHud { top: 14px; left: 108px; font-size: 16px; }
+  body.touch #stance { top: 46px; left: 16px; font-size: 10px; letter-spacing: 2px; }
+  body.touch #hintHud { top: 64px; left: 16px; font-size: 11px; }
+  body.touch .hudBtn { top: 86px; left: 12px; font-size: 11px; padding: 4px 8px; }
+  body.touch #objective { top: 122px; left: 14px; transform: none; max-width: 54vw; text-align: left; font-size: 12px; line-height: 1.35; }
+  body.touch #objective.flash { animation: none; }
+  body.touch #holding { top: 176px; left: 14px; bottom: auto; transform: none; font-size: 10px; white-space: normal; max-width: 52vw; text-align: left; }
+  body.touch #minimap { top: 12px; right: 12px; }
+  body.touch #floorLabel { right: 12px; top: calc(12px + var(--mmh, 92px)); font-size: 9px; letter-spacing: 2px; max-width: 140px; }
+  body.touch #meters { top: calc(34px + var(--mmh, 92px)); right: 12px; left: auto; bottom: auto; transform: none; width: 124px; font-size: 9px; letter-spacing: 1px; }
+  body.touch .meter { margin: 2px 0 6px; height: 5px; }
+  body.touch #prompt { top: 54%; font-size: 15px; white-space: normal; max-width: 82vw; text-align: center; }
+  body.touch #voiceSub { bottom: 300px; max-width: 86vw; }
+  body.touch #toast { top: 30%; font-size: 17px; max-width: 86vw; }
+  body.touch #toast.danger { font-size: 22px; }
+  body.touch #hintBox { top: 38%; }
+  body.touch #hintText { font-size: 14px; }
+  body.touch #listen { top: 34%; }
+  body.touch #floorLabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 124px; text-align: right; }
+  body.touch #meters { top: calc(36px + var(--mmh, 92px)); }
+  body.touch .tbtns { grid-template-columns: repeat(3, 60px); gap: 10px; right: 12px; bottom: 22px; }
+  body.touch .tbtns div { width: 60px; height: 60px; font-size: 10px; letter-spacing: .5px; }
 </style>
 <script type="importmap">
 { "imports": {

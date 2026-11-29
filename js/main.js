@@ -194,7 +194,7 @@ addEventListener('resize', () => {
 
 // ============================================================ materials
 // Photo textures from Poly Haven (CC0). The hand-drawn canvas textures show until they load.
-const TEX_DIR = 'assets/textures/';
+const TEX_DIR = isTouch ? 'assets/textures/512/' : 'assets/textures/';   // phones get half-size textures (~1 MB instead of 10)
 const texLoader = new THREE.TextureLoader();
 function photo(name, map, rx = 1, ry = rx, srgb = false) {
   const t = texLoader.load(`${TEX_DIR}${name}_${map}_1k.jpg`);
@@ -1228,7 +1228,7 @@ const P = {
 };
 const flashlight = new THREE.SpotLight(0xfff1d6, FLASH, 30, 0.55, 0.45, 1.2);
 flashlight.position.set(0.18, -0.15, 0.05);
-flashlight.castShadow = true;
+flashlight.castShadow = !isTouch;   // shadows are costly on phones
 flashlight.shadow.mapSize.set(isTouch ? 512 : 1024, isTouch ? 512 : 1024);
 flashlight.shadow.camera.near = 0.2; flashlight.shadow.bias = -0.0015;
 camera.add(flashlight);
@@ -2851,7 +2851,7 @@ function updateAudio(dt) {
 }
 
 // ============================================================ minimap
-const MM_CELL = isTouch ? 5 : 6;
+const MM_CELL = isTouch ? 4 : 6;
 const mm = $('minimap'), mmx = mm.getContext('2d');
 mm.width = COLS * MM_CELL; mm.height = ROWS * MM_CELL;
 document.documentElement.style.setProperty('--mmh', mm.height + 'px');
