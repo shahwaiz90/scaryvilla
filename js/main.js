@@ -704,8 +704,8 @@ function loadProp(name) {
   return propSources[name];
 }
 // a fresh copy of a model, scaled into its box, front facing +z, base at y = 0
-function makeProp(name, gltf) {
-  const cfg = PROP_MODELS[name];
+function makeProp(name, gltf, override) {
+  const cfg = override || PROP_MODELS[name];
   const obj = SkeletonUtils.clone(gltf.scene);
   const inner = new THREE.Group(); inner.add(obj); inner.rotation.y = cfg.yaw || 0;
   const holder = new THREE.Group(); holder.add(inner);
@@ -759,6 +759,10 @@ function placeProps() {
       p.holder.position.y = cfg.pedestal || 0;
       g.add(p.holder); inst.holder = p.holder; inst.inner = p.inner; inst.mixer = p.mixer;
       if (p.mixer) p.mixer.update(rnd(0, 2));
+      if (opt.inside) loadProp(opt.inside.model).then(g2 => {
+        const q = makeProp(opt.inside.model, g2, opt.inside);
+        q.holder.position.y = opt.inside.y || 0; p.holder.add(q.holder);
+      }).catch(() => {});
     }).catch(err => console.warn('prop failed', name, err));
   }
   // real grandfather clocks and the grand chandelier replace the hand-built ones

@@ -25,6 +25,7 @@ export const PROP_MODELS = {
   dressform:  { box: [0.45, 1.65, 0.45], collide: true, creeps: true },
   wheelchair: { box: [0.75, 1.0, 1.0], collide: true },
   globe:      { box: [0.6, 1.1, 0.6],  collide: true },
+  bathtub:    { box: [1.8, 0.75, 0.95], collide: true },
 };
 
 export const PROP_CREDITS = [
@@ -34,7 +35,7 @@ export const PROP_CREDITS = [
   ['Sitting Skeleton Anim', 'aamoreland87'], ['Low Poly Dead Body Covered', '.arthur'], ['Corpse', 'tamaldequezo'],
   ['Coffin', 'bloodtea'], ['Fancy Mirror', 'smaugthedeceiver'], ['Rocking Horse', 'mervemacit'],
   ['Laughing Deer Trophy', 'zekaarts'], ['Lady Bust - Benlliure', 'mookan'], ['Vintage Dress Form', 'RenendStudio'],
-  ['Vintage Wheelchair', 'IZaRTaX'], ['Globe', 'padmadev20051'],
+  ['Vintage Wheelchair', 'IZaRTaX'], ['Globe', 'padmadev20051'], ['Bloody Bathtub - Game Ready', 'AllanJayBranscombe'],
 ];
 
 // [model, floor, row, col, options]
@@ -42,6 +43,7 @@ export const PROP_CREDITS = [
 //   table: true     stand on the table in this cell
 //   side: 'n'|'e'|'w'|'s'  a chair at that side of the table in this cell, facing it
 //   front: metres   push out from the wall (e.g. to sit in front of a couch)
+//   inside: { model, box, yaw, y }   another model placed inside this one (a body in the bath)
 export const PROPS = [
   // ---------------- ground floor
   ['couch', 0, 1, 22], ['skeleton', 0, 1, 22, { front: 0.32, scare: true }],    // the library: someone never got up
@@ -53,7 +55,7 @@ export const PROPS = [
   ['chair', 0, 13, 9, { side: 'n' }], ['chair', 0, 13, 9, { side: 'e' }], ['chair', 0, 13, 9, { side: 'w' }],
   ['chair', 0, 13, 15, { side: 'n' }], ['chair', 0, 13, 15, { side: 'e' }], ['chair', 0, 13, 15, { side: 'w' }],
   ['candelabra', 0, 13, 9, { table: true }], ['candelabra', 0, 13, 15, { table: true }],
-  ['body', 0, 13, 19],                                                           // bathroom floor, under a sheet
+  ['bathtub', 0, 13, 19, { inside: { model: 'corpse', box: [1.42, 0.36, 0.5], yaw: Math.PI / 2, y: 0.3 } }],   // someone is still in the bath
   ['bed', 0, 14, 25],                                                            // east bedroom
   ['corpse', 0, 21, 2],                                                          // pantry
   ['horse', 0, 20, 21], ['doll', 0, 21, 23], ['rocker', 0, 17, 25],             // nursery

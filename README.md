@@ -73,6 +73,7 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - [Vintage Dress Form](https://sketchfab.com/3d-models/a84e3425e3d74d56b10aa71750ca7d77) by RenendStudio
   - [Vintage Wheelchair](https://sketchfab.com/3d-models/adab1b8afe8244d8a3796487160fec2e) by IZaRTaX
   - [Globe](https://sketchfab.com/3d-models/2d40c8805443463283c1b1547e50e650) by padmadev20051
+  - [Bloody Bathtub - Game Ready](https://sketchfab.com/3d-models/d6c2486aa8344552830fbb0fb3abfc9d) by AllanJayBranscombe
 - Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
