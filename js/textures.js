@@ -235,3 +235,63 @@ export function composeWall(wallImg, woodImg) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
+
+// A possessed face (original design): grey bruised skin, sunken red-rimmed sockets, veins,
+// a too-wide cracked grin and blood. Transparent around the edges; eyes are added as meshes on top.
+export function possessedFace() {
+  const w = 256, h = 320;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  const skin = g.createRadialGradient(w / 2, h * 0.42, 10, w / 2, h / 2, w * 0.62);
+  skin.addColorStop(0, '#c9c3b8'); skin.addColorStop(0.6, '#a39d96'); skin.addColorStop(1, '#6e6a66');
+  g.save();
+  g.beginPath(); g.ellipse(w / 2, h * 0.5, w * 0.46, h * 0.47, 0, 0, Math.PI * 2); g.clip();
+  g.fillStyle = skin; g.fillRect(0, 0, w, h);
+  // bruised, sunken sockets
+  for (const ex of [78, 178]) {
+    const s = g.createRadialGradient(ex, 112, 4, ex, 112, 44);
+    s.addColorStop(0, 'rgba(60,10,14,0.95)'); s.addColorStop(0.45, 'rgba(90,30,40,0.7)'); s.addColorStop(1, 'rgba(90,60,70,0)');
+    g.fillStyle = s; g.fillRect(ex - 50, 60, 100, 110);
+    g.strokeStyle = 'rgba(150,20,20,0.9)'; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(ex, 110, 20, 14, 0, 0, Math.PI * 2); g.stroke();
+    // bloody tears
+    g.strokeStyle = 'rgba(100,0,0,0.8)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(ex - 4, 122); g.bezierCurveTo(ex - 8, 160, ex + 2, 190, ex - 3, 230); g.stroke();
+  }
+  // dark veins spreading from the eyes
+  g.strokeStyle = 'rgba(55,25,50,0.55)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 40; i++) {
+    let x = Math.random() < 0.5 ? 78 : 178, y = 112; g.beginPath(); g.moveTo(x, y);
+    const a = Math.random() * Math.PI * 2;
+    for (let k = 0; k < 7; k++) { x += Math.cos(a) * 7 + (Math.random() - 0.5) * 8; y += Math.sin(a) * 7 + (Math.random() - 0.5) * 8; g.lineTo(x, y); }
+    g.stroke();
+  }
+  // nose shadow
+  g.fillStyle = 'rgba(40,30,30,0.5)';
+  g.beginPath(); g.ellipse(w / 2 - 8, 178, 5, 3, 0, 0, Math.PI * 2); g.ellipse(w / 2 + 8, 178, 5, 3, 0, 0, Math.PI * 2); g.fill();
+  // the grin: far too wide, cracked lips, dark gums and teeth
+  g.fillStyle = '#1a0606';
+  g.beginPath(); g.moveTo(52, 214); g.quadraticCurveTo(w / 2, 268, 204, 214); g.quadraticCurveTo(w / 2, 236, 52, 214); g.fill();
+  g.fillStyle = '#cfc6a8';
+  for (let i = 0; i < 12; i++) { const x = 70 + i * 10, y = 222 + Math.sin(i / 11 * Math.PI) * 10; g.fillRect(x, y, 6, 7 + Math.random() * 4); }
+  g.strokeStyle = '#5a0a0a'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(52, 214); g.quadraticCurveTo(w / 2, 236, 204, 214); g.stroke();
+  g.beginPath(); g.moveTo(52, 214); g.quadraticCurveTo(w / 2, 268, 204, 214); g.stroke();
+  // blood from the mouth
+  g.fillStyle = 'rgba(110,0,0,0.85)';
+  for (const x of [80, 120, 150, 176]) { g.beginPath(); g.moveTo(x, 236); g.quadraticCurveTo(x + 3, 270, x - 1, 300 + Math.random() * 15); g.lineTo(x + 5, 236); g.fill(); }
+  // grime
+  for (let i = 0; i < 30; i++) {
+    const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * 22, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${Math.random() < 0.5 ? '80,20,20' : '50,50,45'},0.35)`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.restore();
+  // soften the edge so it melts into the hood
+  g.globalCompositeOperation = 'destination-in';
+  const edge = g.createRadialGradient(w / 2, h * 0.5, w * 0.3, w / 2, h * 0.5, w * 0.5);
+  edge.addColorStop(0, 'rgba(0,0,0,1)'); edge.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = edge; g.fillRect(0, 0, w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

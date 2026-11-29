@@ -1108,12 +1108,115 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(LADY_MODEL).then(gl
   lady.body.add(model);
   ladyModel.root = model; ladyModel.headY = 1.78;
   ladyModel.head = model.getObjectByName('Head_18') || null;
+  possess(model);
   if (gltf.animations.length) {
     ladyModel.mixer = new THREE.AnimationMixer(model);
     ladyModel.action = ladyModel.mixer.clipAction(gltf.animations[0]);
     ladyModel.action.play();
   }
 }).catch(err => console.warn('Lady model not loaded, using procedural lady.', err));
+
+// ============================================================ the possessed look (original design)
+// Repaints the ghost: a pale, blood-stained nightgown and grey bruised skin, milky glowing eyes,
+// and wet dark-red hair hanging over her face. Eyes and hair ride on the head bone.
+function possess(model) {
+  const done = new Set();
+  model.traverse(o => {
+    if (!o.isMesh || !o.material || !o.material.map || done.has(o.material)) return;
+    done.add(o.material);
+    const img = o.material.map.image, w = img.width, h = img.height;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+    const id = g.getImageData(0, 0, w, h), d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] + d[i + 1] + d[i + 2]) / 765;
+      const v = 0.32 + 0.55 * Math.pow(lum, 0.7);      // dark cloth -> pale, dirty fabric; folds keep their shading
+      d[i] = Math.min(255, 196 * v); d[i + 1] = Math.min(255, 190 * v); d[i + 2] = Math.min(255, 182 * v);
+    }
+    g.putImageData(id, 0, 0);
+    // grime, dried blood and dark veins scattered across the gown and skin
+    g.globalCompositeOperation = 'multiply';
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 8 + Math.random() * 60;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const blood = Math.random() < 0.55;
+      gr.addColorStop(0, blood ? 'rgba(110,10,8,0.85)' : 'rgba(70,72,80,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.strokeStyle = 'rgba(60,30,50,0.5)'; g.lineWidth = 1.2;
+    for (let i = 0; i < 90; i++) {
+      let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 18; y += (Math.random() - 0.5) * 18; g.lineTo(x, y); }
+      g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    const t = new THREE.CanvasTexture(cv);
+    t.flipY = o.material.map.flipY; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = o.material.map.wrapS; t.wrapT = o.material.map.wrapT;
+    o.material.map = t; o.material.color.set(0xffffff); o.material.roughness = 0.75;
+    o.material.emissive = new THREE.Color(0x14100e); o.material.needsUpdate = true;
+  });
+
+  const head = model.getObjectByName('Head_18'), front = model.getObjectByName('headfront_17'), top = model.getObjectByName('head_end_16');
+  if (!head || !front || !top) return;
+  model.updateMatrixWorld(true);
+  const ws = new THREE.Vector3(); head.getWorldScale(ws);
+  // a "face" frame on the head bone in metres: +x across the face, +y up the skull, +z out of the face
+  const pf = head.worldToLocal(front.getWorldPosition(new THREE.Vector3())).multiplyScalar(ws.x);
+  const pt = head.worldToLocal(top.getWorldPosition(new THREE.Vector3())).multiplyScalar(ws.x);
+  const fwd = pf.clone().normalize(), up = pt.clone().normalize();
+  const lat = new THREE.Vector3().crossVectors(up, fwd).normalize(); up.crossVectors(fwd, lat).normalize();
+  ladyModel.faceFwd = fwd.clone();   // the way her face points, in head-bone space
+  const face = new THREE.Group();
+  face.scale.setScalar(1 / ws.x);
+  face.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lat, up, fwd));
+  face.position.copy(pf).divideScalar(ws.x);
+  head.add(face);
+  // a visible face just inside the hood, slightly curved and faintly self-lit so it shows in the dark
+  const faceTex = TX.possessedFace();
+  const fg = new THREE.PlaneGeometry(0.17, 0.212, 10, 1), fp = fg.attributes.position;
+  for (let k = 0; k < fp.count; k++) { const x = fp.getX(k); fp.setZ(k, -x * x * 4.2); }
+  fg.computeVertexNormals();
+  const faceMesh = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: faceTex, color: 0x9a948c, emissiveMap: faceTex, emissive: 0x6a6460, emissiveIntensity: 0.18, transparent: true, alphaTest: 0.05, roughness: 0.7, depthWrite: true }));
+  faceMesh.position.set(0, 0, 0.006); face.add(faceMesh);
+  ladyModel.faceMesh = faceMesh;
+  // milky eyes with a red, glowing rim
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd6d2c2 });
+  const rimTex = TX.glow('255,40,30');
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), eyeMat); eye.position.set(s * 0.033, 0.035, 0.012); face.add(eye);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: rimTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+    glow.scale.setScalar(0.075); glow.position.copy(eye.position); glow.position.z += 0.01; face.add(glow);
+    ladyModel.eyes = (ladyModel.eyes || []).concat(glow);
+  }
+  // wet, matted dark-red hair hanging over the face
+  const hairMat = new THREE.MeshBasicMaterial({ color: 0x1a0404, side: THREE.DoubleSide });   // unlit: reads as a dark, wet mass even under the flashlight
+  ladyModel.hair = [];
+  for (let i = 0; i < 90; i++) {
+    const x = (Math.random() - 0.5) * 0.17, len = 0.08 + Math.random() * 0.17, wid = 0.0025 + Math.random() * 0.006;
+    if (Math.abs(x) < 0.055 && Math.random() < 0.9) continue;     // hair frames the face; eyes and grin show through
+    const geo = new THREE.PlaneGeometry(wid, len, 1, 5); geo.translate(0, -len / 2, 0);
+    const p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(-p.getY(k) * 9 + i) * 0.008);   // clumped, wavy strands
+    const strand = new THREE.Mesh(geo, hairMat);
+    strand.position.set(x, 0.09 + Math.random() * 0.02, 0.012 + Math.random() * 0.02 - Math.abs(x) * 0.25);
+    strand.rotation.set(-0.12 - Math.random() * 0.12, 0, (Math.random() - 0.5) * 0.25);
+    strand.userData.base = strand.rotation.x; strand.userData.ph = Math.random() * 10;
+    face.add(strand); ladyModel.hair.push(strand);
+  }
+}
+
+const _hq = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _hp = new THREE.Vector3(), _cur = new THREE.Vector3(), _want = new THREE.Vector3(), _idq = new THREE.Quaternion();
+function aimHead(target, amount) {
+  const h = ladyModel.head;
+  h.updateWorldMatrix(true, false);
+  h.getWorldPosition(_hp); h.getWorldQuaternion(_hq);
+  _cur.copy(ladyModel.faceFwd).applyQuaternion(_hq).normalize();
+  _want.copy(target).sub(_hp).normalize();
+  _dq.setFromUnitVectors(_cur, _want);
+  _idq.identity().slerp(_dq, amount);
+  h.parent.getWorldQuaternion(_pq);
+  h.quaternion.copy(_pq.invert().multiply(_idq.multiply(_hq)));
+}
 
 // ============================================================ input
 const keysDown = new Set();
@@ -1598,6 +1701,10 @@ function updateLady(dt) {
       break;
     case 'chase': {
       speed = 3.15 + 0.25 * P.keys;
+      L.burstT = (L.burstT ?? rnd(2, 4)) - dt;
+      if (L.burstT <= 0) { L.burstT = rnd(2.5, 5); L.burst = Math.random() < 0.7 ? 0.55 : -0.4; if (L.burst > 0 && ladyDist() < 16) sound.hiss(); }
+      if (L.burst > 0) { L.burst -= dt; speed *= 1.8; }        // a sudden lunge
+      else if (L.burst < 0) { L.burst += dt; speed *= 0.15; }  // she freezes, twitching
       const since = time - L.lastSeen;
       if (P.hidden) {
         if (P.hidden.caught) {
@@ -1915,7 +2022,8 @@ function updateWorld(dt) {
     pl.position.set(l.x, l.y, l.z); pl.distance = l.dist; pl.intensity = l.base * l.flick;
   });
 
-  if (P.light && !P.hidden) {
+  if (state === 'dead') flashlight.intensity = 14;
+  else if (P.light && !P.hidden) {
     const bat = clamp(P.battery / 0.3, 0, 1), base = FLASH * (flashlight.userData.boost || 1) * (0.3 + 0.7 * bat);
     const flick = (ladyDist() < 7 && Math.random() < 0.25) || (P.battery < 0.12 && Math.random() < 0.12);
     flashlight.intensity = flick ? rnd(0, base * 0.4) : base;
@@ -1968,9 +2076,29 @@ function render3dLady(dt) {
   if (ladyModel.root) {
     lady.body.position.y = 0; lady.body.rotation.z = 0;
     if (ladyModel.mixer) {
-      ladyModel.action.timeScale = state === 'dead' ? 1.4 : Math.max(0.12, L.vel / 3.2);
+      // jerky, broken timing: the run cycle stutters now and then
+      let ts = state === 'dead' ? 1.4 : Math.max(0.12, L.vel / 3.2);
+      if (Math.random() < 0.04) ts *= rnd(0, 2.5);
+      ladyModel.action.timeScale = ts;
       ladyModel.mixer.update(dt);
     }
+    if (ladyModel.head && ladyModel.faceFwd) {
+      // she turns her face toward you: fully when she's on top of you, partly while she hunts
+      const dP = ladyDist();
+      const amt = state === 'dead' ? 1 : L.state === 'chase' ? (dP < 10 ? 0.9 : 0.5) : dP < 8 ? 0.6 : 0.25;
+      aimHead(camera.position, amt);
+    }
+    if (ladyModel.head) {
+      // the head twitches and snaps sideways (added on top of the animation)
+      L.twitch = (L.twitch || 0) - dt;
+      if (L.twitch <= 0) { L.twitch = rnd(0.4, 2.2); L.snap = rnd(-0.7, 0.7); }
+      L.snapV = (L.snapV || 0) + ((L.snap || 0) - (L.snapV || 0)) * Math.min(1, dt * 18);
+      const h = ladyModel.head, k = L.state === 'chase' || state === 'dead' ? 1 : 0.45;
+      h.rotation.z += (L.snapV + Math.sin(time * 31) * 0.05) * k;
+      h.rotation.x += Math.sin(time * 23 + 1) * 0.04 * k;
+    }
+    if (ladyModel.eyes) ladyModel.eyes.forEach(e => { e.material.opacity = 0.6 + Math.sin(time * 6) * 0.2 + (L.state === 'chase' ? 0.2 : 0); });
+    if (ladyModel.hair) ladyModel.hair.forEach(s => { s.rotation.x = s.userData.base + Math.sin(time * 3 + s.userData.ph) * 0.05; });
   }
 }
 
@@ -2072,7 +2200,7 @@ function drawMinimap() {
     if (lastHeard.f !== f) mmx.setLineDash([2, 3]);
     mmx.beginPath(); mmx.arc(tx(lastHeard.x), tz(lastHeard.z), rr, 0, Math.PI * 2); mmx.stroke(); mmx.setLineDash([]);
   }
-  const px = tx(P.pos.x), pz = tz(P.pos.z), a = Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw));
+  const px = tx(P.pos.x), pz = tz(P.pos.z), a = Math.atan2(-Math.cos(P.yaw), -Math.sin(P.yaw));
   mmx.save(); mmx.translate(px, pz); mmx.rotate(a);
   mmx.fillStyle = '#f2ead8';
   mmx.beginPath(); mmx.moveTo(5, 0); mmx.lineTo(-3.5, 3.2); mmx.lineTo(-1.5, 0); mmx.lineTo(-3.5, -3.2); mmx.closePath(); mmx.fill();
