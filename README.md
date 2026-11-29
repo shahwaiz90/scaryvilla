@@ -46,6 +46,7 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - **Wardrobes and built-in closets** let you hide. If she watched you get in, she'll drag you out.
 - The **mini map** (M) shows the floor you're on and reveals rooms as you explore them. When she's close, a solid dot means she's on your floor and a dashed ring means she's above or below you.
 - **Sound on/off:** use the speaker button on the start screen, the pause screen or the in-game HUD, or press N. Your choice is remembered.
+- **Voices of the house:** the dead of Ashgrove talk to each other in nearby rooms ("Did you hear that?" "Someone is in the house."), react when you're loud, hide or get chased, and replay memories in story mode. They come from the right direction in 3D, with subtitles. Press V to turn them on or off.
 - All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones.
 
 ## Files
@@ -59,6 +60,7 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - `assets/models/`: furniture and hidden-horror props; `js/props.js` says where each one goes.
 
 ## Credits
+- Voices recorded with [ElevenLabs](https://elevenlabs.io). To re-record or add lines: put `ELEVENLABS_API_KEY=...` in a `.env` file (git-ignored) and run `npm run voices`. Lines live in `js/voices.js`.
 - Furniture and props from Sketchfab, all licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (textures shrunk to 1024 px and meshes compressed for the web):
   - [Victorian Couch](https://sketchfab.com/3d-models/6446946d72e34074bf188c78e57ccadd) by kbangart
   - [Baroque Chair](https://sketchfab.com/3d-models/dc55c0b49a8c4951b7abc804978b06ab) by tiiatuulia

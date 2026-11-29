@@ -4,3 +4,6 @@ node_modules/
 
 # Third-party game character (copyrighted) - keep out of the public repo
 assets/models/bela_dimitrescu__resident_evil_village.glb
+
+# secrets
+.env

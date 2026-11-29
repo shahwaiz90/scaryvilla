@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "voices": "node tools/gen-voices.mjs"
+  }
+}

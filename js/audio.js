@@ -423,6 +423,22 @@ export class Sound {
     });
   }
 
+  // a recorded voice line, slowed a touch, filtered and placed in the room it comes from
+  playClip(url, x, y, z, vol = 0.9, rate = 0.94) {
+    if (!this.ready) return Promise.resolve();
+    this.clipCache = this.clipCache || new Map();
+    const get = this.clipCache.get(url) || fetch(url).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b));
+    this.clipCache.set(url, get);
+    return get.then(buf => new Promise(resolve => {
+      const src = this.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+      const lp = this._filt('lowpass', 5200), g = this._gain(vol);
+      const p = this.panner(x, y, z); p.refDistance = 3; p.rolloffFactor = 0.9;
+      src.connect(lp); lp.connect(g); g.connect(p);
+      src.onended = () => { setTimeout(() => p.disconnect(), 3000); resolve(); };
+      src.start();
+    }));
+  }
+
   // ---------- the lady ----------
   moan(dest = this.ladyP) {
     const t = this.now, dur = rnd(2.0, 3.2), f0 = rnd(190, 250);

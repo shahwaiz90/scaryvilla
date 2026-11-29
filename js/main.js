@@ -8,6 +8,7 @@ import { buildLady } from './lady.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { PROP_MODELS, PROPS, PAINTINGS } from './props.js';
 import { CHAPTERS, STEPS, ITEMS, ENDINGS } from './story.js';
+import { Voices, CHATTER, REACT, MEMORIES } from './voices.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -24,11 +25,17 @@ const save = (() => {
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode: progress lasts this visit */ } };
 
 // sound on / off (remembered)
+const voices = new Voices();
 function applySound() {
   sound.setMuted(!!save.muted);
+  voices.enabled = !save.muted && save.voices !== false;
+  if (!voices.enabled) voices.cancel();
+  document.querySelectorAll('.voiceBtn').forEach(b => { b.textContent = voices.enabled ? '🗣 Voices on' : '🗣 Voices off'; b.classList.toggle('off', !voices.enabled); });
   document.querySelectorAll('.soundBtn').forEach(b => { b.textContent = save.muted ? '🔇 Sound off' : '🔊 Sound on'; b.classList.toggle('off', !!save.muted); });
 }
 function toggleSound() { save.muted = !save.muted; persist(); applySound(); }
+function toggleVoices() { save.voices = save.voices === false; persist(); applySound(); }
+document.querySelectorAll('.voiceBtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); toggleVoices(); }));
 document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); toggleSound(); }));
 document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true }));
 applySound();
@@ -1291,6 +1298,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.repeat) useHint();
   if (e.code === 'KeyJ' && !e.repeat) openJournal();
   if (e.code === 'KeyN' && !e.repeat) { toggleSound(); toast(save.muted ? 'Sound off' : 'Sound on', 1.5); }
+  if (e.code === 'KeyV' && !e.repeat) { toggleVoices(); toast(voices.enabled ? 'Voices on' : 'Voices off', 1.5); }
   if (e.code === 'KeyF') toggleLight();
   if (e.code === 'KeyC' || e.code === 'ControlLeft') P.crouch = !P.crouch;
   if (e.code === 'KeyM') { $('minimap').classList.toggle('off'); $('floorLabel').classList.toggle('off'); }
@@ -1359,7 +1367,7 @@ function toggleLight() {
 
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== renderer.domElement && state === 'playing' && !isTouch && performance.now() - overlayClosedAt > 600) {
-    state = 'paused'; $('pause').classList.remove('hidden');
+    state = 'paused'; $('pause').classList.remove('hidden'); voices.cancel();
   }
 });
 function lockPointer() {
@@ -1378,6 +1386,7 @@ function startGame(mode) {
   lockPointer();
   storm.next = 6;
   applyLoadout();
+  voices.prime();
   if (mode === 'story') { beginStory(save.storyCh || 1); return; }
   toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5);
   setTimeout(() => state === 'playing' && sound.hum(), 4000);
@@ -1710,6 +1719,7 @@ function beginStory(ch) {
 }
 
 function openOverlay(kind, done) {
+  voices.cancel();
   overlay = kind; overlayDone = done || null; state = 'reading';
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -1835,6 +1845,8 @@ function roomEvent(ch, room) {
   if (ch === 4 && room === 'attic') { const c = propInstances.find(p => p.name === 'coffin'); if (c) sound.knock(c.x, fy(c.f) + 0.5, c.z); toast('Something knocks from inside the coffins.', 3, true); }
   if (ch === 4 && room === SAFE_ROOM.room) toast('The candle flames lean toward you.', 3);
   if (ch === 5 && room === 'playroom') { sound.hum(sound.fx); toast('A child is humming. It is coming from the closet.', 3.5); }
+  const mem = MEMORIES.find(([mc, mr]) => mc === ch && mr === room);
+  if (mem) setTimeout(() => { if (state === 'playing') { const rm = ROOMS.find(x => x[5] === room); const src = rm ? { f: rm[0], x: cx((rm[3] + rm[4]) / 2), z: cz((rm[1] + rm[2]) / 2) } : { f: P.f, x: P.pos.x, z: P.pos.z }; speakFrom(mem[2], src, room, true); } }, 1600);
 }
 
 function updateStory(dt) {
@@ -1872,6 +1884,7 @@ function endingRest() {
   showEnding('rest', 3200);
 }
 function showEnding(kind, delay) {
+  voices.cancel();
   story.ended = true;
   const e = ENDINGS[kind];
   addCoins(kind === 'rest' ? 60 : 40);
@@ -1884,6 +1897,58 @@ function showEnding(kind, delay) {
   }, delay);
 }
 
+// ============================================================ voices of the house
+let voiceT = 25, reactT = 0;
+voices.playClip = (url, opts) => sound.playClip(url, opts.x, opts.y, opts.z, opts.volume ?? 0.9);
+function showSub(text, label, where) {
+  const el = $('voiceSub');
+  el.innerHTML = `<span class="vtext">“${text}”</span><span class="vwho">${label}${where ? `, ${where}` : ''}</span>`;
+  el.classList.add('show'); clearTimeout(showSub.t); showSub.t = setTimeout(() => el.classList.remove('show'), 1800 + text.length * 70);
+}
+// speak from a spot in the house; quieter with distance and through floors
+function speakFrom(lines, src, room, memory = false) {
+  if (!voices.enabled || state !== 'playing') return false;
+  const d = Math.hypot(src.x - P.pos.x, src.z - P.pos.z, (fy(src.f) - P.y) * 1.5);
+  const volume = memory ? 0.9 : clamp(1 - d / 26, 0.25, 0.9) * (src.f !== P.f ? 0.6 : 1);
+  const here = room === roomAt(P.f, P.pos.x, P.pos.z) && src.f === P.f;
+  const where = memory ? '' : here ? 'right beside you' : src.f !== P.f ? (src.f > P.f ? 'from upstairs' : 'from downstairs') : `from the ${room}`;
+  const ok = voices.say(lines, { volume, where, x: src.x, y: fy(src.f) + 1.6, z: src.z, onLine: (t, label, w) => showSub(t, label, w) });
+  if (ok && !voices.clips.size) sound.oneShot(src.x, fy(src.f) + 1.6, src.z, dd => sound.whisper(dd, 0.5));   // direction cue for synthetic voices
+  return ok;
+}
+// a random spot in another room, close enough to overhear
+function nearbySource(minD = 6, maxD = 18) {
+  const myRoom = roomAt(P.f, P.pos.x, P.pos.z);
+  for (let i = 0; i < 60; i++) {
+    const f = Math.random() < 0.8 ? P.f : 1 - P.f, r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
+    if (f < 0 || f >= NF || !'.lxgwqhbv'.includes(ch(f, r, c)) || stairAt(r, c)) continue;
+    const x = cx(c), z = cz(r), d = Math.hypot(x - P.pos.x, z - P.pos.z);
+    const room = roomAt(f, x, z);
+    if (d < minD || d > maxD || (room === myRoom && f === P.f)) continue;
+    return { f, x, z, room };
+  }
+  return null;
+}
+function react(kind, close = false) {
+  if (reactT > 0 || state !== 'playing') return;
+  const line = REACT[kind][(Math.random() * REACT[kind].length) | 0];
+  const src = close ? { f: P.f, x: P.pos.x + rnd(-1, 1), z: P.pos.z + rnd(-1, 1), room: roomAt(P.f, P.pos.x, P.pos.z) } : nearbySource(4, 14);
+  if (src && speakFrom([line], src, src.room)) reactT = 14;
+}
+function updateVoices(dt) {
+  reactT -= dt;
+  if (!voices.enabled || voices.busy) return;
+  voiceT -= dt;
+  if (voiceT > 0) return;
+  voiceT = rnd(32, 58);
+  if (story.active && story.ch === 1 && story.t < 20) return;
+  const src = nearbySource();
+  if (!src) return;
+  const herRoom = roomAt(L.f, L.pos.x, L.pos.z);
+  const convo = CHATTER[(Math.random() * CHATTER.length) | 0].map(([who, text]) => [who, text.replace('{room}', herRoom)]);
+  speakFrom(convo, src, src.room);
+}
+
 function hide(w) {
   const caught = L.state === 'chase' && time - L.lastSeen < 1.0 && ladyDist() < 12;
   P.hidden = { w, caught, lightWas: P.light };
@@ -1892,6 +1957,7 @@ function hide(w) {
   sound.creak(0.2); makeNoise(w.x, w.z, 2.5, 'hide', w.f);
   $('hideOverlay').classList.remove('hidden');
   toast(caught ? '…she saw you get in.' : 'Hold your breath.', 2.5);
+  if (!caught && Math.random() < 0.45) setTimeout(() => P.hidden && react('hide', true), 1800);
 }
 function unhide() {
   const w = P.hidden.w;
@@ -1946,6 +2012,7 @@ function makeNoise(x, z, radius, kind, f = P.f) {
     if (kind === 'lure') toast('…she heard the music.', 2, true);
     else if (kind === 'world') { /* she goes to check on it */ }
     else if (radius >= 6) toast(f !== L.f ? (L.f > f ? '…something stirs upstairs.' : '…something stirs downstairs.') : '…she heard that.', 2, true);
+    if (radius >= 13 && kind !== 'lure' && kind !== 'world' && kind !== 'throw' && Math.random() < 0.3) setTimeout(() => react('noise'), 900);
   }
 }
 
@@ -1992,6 +2059,7 @@ function startChase() {
   L.state = 'chase';
   sound.scream(0.75); sound.stinger();
   toast('RUN!', 1.5, true);
+  if (Math.random() < 0.5) setTimeout(() => react('chase'), 700);
 }
 
 function ladyGround() {
@@ -2097,6 +2165,7 @@ function updateLady(dt) {
       } else {
         L.state = 'investigate'; L.path = pathTo(L.lastKnownF, L.lastKnown.x, L.lastKnown.z);
         toast('You lost her… for now.', 2);
+        if (Math.random() < 0.6) setTimeout(() => react('lost'), 1500);
       }
       L.voiceT -= dt;
       if (L.voiceT <= 0) { sound.hiss(); L.voiceT = rnd(1.2, 2.2); }
@@ -2173,6 +2242,7 @@ function repelWithCharm() {
 function caught() {
   if (state !== 'playing') return;
   if (P.charm) { repelWithCharm(); return; }
+  voices.cancel();
   state = 'dead'; deadT = 0;
   if (document.pointerLockElement) document.exitPointerLock();
   if (P.hidden) { const w = P.hidden.w; P.pos.set(w.x + w.dc * 0.3, 0, w.z + w.dr * 0.3); }
@@ -2641,6 +2711,7 @@ function loop() {
     updatePlayer(dt);
     updateLady(dt);
     updateStory(dt);
+    updateVoices(dt);
   } else if (state === 'menu') {
     camera.position.set(P.pos.x, P.y + 1.6, P.pos.z);
     camera.rotation.set(Math.sin(time * 0.2) * 0.05 + 0.15, P.yaw + Math.PI + Math.sin(time * 0.15) * 0.5, 0);
@@ -2665,5 +2736,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
