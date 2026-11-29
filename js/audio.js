@@ -2,12 +2,12 @@
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export class Sound {
-  constructor() { this.ready = false; }
+  constructor() { this.ready = false; this.muted = false; }
 
   init() {
     if (this.ready) return;
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    this.master = C.createGain(); this.master.gain.value = 0.9;
+    this.master = C.createGain(); this.master.gain.value = this.muted ? 0 : 0.9;
     const comp = C.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4;
     // 'muffle' lowpass is used while you press your ear to a door
@@ -37,6 +37,11 @@ export class Sound {
   }
 
   get now() { return this.ctx.currentTime; }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.ready) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.now, 0.05);
+  }
 
   _impulse(dur, decay) {
     const C = this.ctx, n = C.sampleRate * dur, b = C.createBuffer(2, n, C.sampleRate);

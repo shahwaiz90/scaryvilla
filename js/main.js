@@ -21,6 +21,16 @@ const save = (() => {
   try { return Object.assign(fresh, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { return fresh; }
 })();
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode: progress lasts this visit */ } };
+
+// sound on / off (remembered)
+function applySound() {
+  sound.setMuted(!!save.muted);
+  document.querySelectorAll('.soundBtn').forEach(b => { b.textContent = save.muted ? '🔇 Sound off' : '🔊 Sound on'; b.classList.toggle('off', !!save.muted); });
+}
+function toggleSound() { save.muted = !save.muted; persist(); applySound(); }
+document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); toggleSound(); }));
+document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true }));
+applySound();
 const owned = id => save.items[id] || 0;
 const STORE = [
   { id: 'hint', icon: '👁', name: 'Ghost sense', desc: 'One extra hint: see where she is for 6 seconds. (You get 1 free hint every game.)', price: 10, consumable: true },
@@ -1116,6 +1126,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !e.repeat) usePress();
   if (e.code === 'KeyG' && !e.repeat) throwItem();
   if (e.code === 'KeyH' && !e.repeat) useHint();
+  if (e.code === 'KeyN' && !e.repeat) { toggleSound(); toast(save.muted ? 'Sound off' : 'Sound on', 1.5); }
   if (e.code === 'KeyF') toggleLight();
   if (e.code === 'KeyC' || e.code === 'ControlLeft') P.crouch = !P.crouch;
   if (e.code === 'KeyM') { $('minimap').classList.toggle('off'); $('floorLabel').classList.toggle('off'); }

@@ -38,6 +38,7 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - Your **flashlight** helps you see, but she can spot it from much farther away.
 - **Wardrobes** let you hide. If she watched you get in, she'll drag you out.
 - The **mini map** (M) shows the floor you're on and reveals rooms as you explore them. When she's close, a solid dot means she's on your floor and a dashed ring means she's above or below you.
+- **Sound on/off:** use the speaker button on the start screen, the pause screen or the in-game HUD, or press N. Your choice is remembered.
 - All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones.
 
 ## Files
