@@ -29,6 +29,10 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - **Throw things:** pick up bottles, tin cans and books (E) and throw them (G or right-click, THROW on phones). She goes to where they land: bottles shatter loudly, cans clatter and bounce, books thud. Cans and books can be picked up again.
 - **Listen at doors:** hold E (or hold USE) at a closed door to press your ear against it. The world goes muffled, her sounds get louder, and a line of text tells you how close she is, and which side of the door she's on.
 - **Peek:** hold Q or R to lean around corners. Only your head shows, so she has to be closer to spot you.
+- **Hints:** press H (HINT on phones) to see where she is for 6 seconds: an arrow, how far away she is, which floor she's on, and her position on the mini map. You get 1 free hint every game.
+- **Coins and the store:** gold coins are scattered around both floors (16 per floor). You also earn 5 per key and a bonus for escaping, with more for faster escapes. Coins are saved in your browser between games, even ones where you get caught. Spend them in the store on the start, game-over and win screens:
+  - **One-use items:** extra hints, a firecracker to start the game with (it bangs for 4 seconds, a lure she can't resist), an old floor plan that reveals the whole map, and a protective charm that saves you from being caught once.
+  - **Permanent upgrades:** soft slippers (quieter footsteps), iron lungs (run longer), a long-life battery and a wide flashlight lens.
 - **Flashlight battery:** your light drains over about three minutes, then dims, flickers and dies. Batteries (glowing green dots on the mini map) top it up.
 - When she hears you, she whispers or hisses and comes to check, taking the stairs if she has to. If she **sees** you, she screams and chases you.
 - Your **flashlight** helps you see, but she can spot it from much farther away.

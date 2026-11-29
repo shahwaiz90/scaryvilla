@@ -385,6 +385,39 @@ export class Sound {
     this.ladyListen.gain.setTargetAtTime(on ? 2.2 : 0, this.now, 0.15);
   }
 
+  coin() {
+    const t = this.now;
+    [1568, 2093].forEach((f, i) => {
+      const o = this._osc('square', f), lp = this._filt('lowpass', 4000), g = this._gain(), st = t + i * 0.07;
+      this.env(g.gain, st, 0.002, 0.06, 0.18); o.connect(lp); lp.connect(g); g.connect(this.fx); o.start(st); o.stop(st + 0.25);
+    });
+  }
+
+  hintPing() {
+    const t = this.now;
+    [660, 990, 1320].forEach((f, i) => {
+      const o = this._osc('sine', f), g = this._gain(), st = t + i * 0.12;
+      this.env(g.gain, st, 0.01, 0.12, 0.9); o.connect(g); g.connect(this.fx); o.start(st); o.stop(st + 1);
+    });
+  }
+
+  pop(dest, vol = 0.9) {
+    // a firecracker going off
+    const t = this.now, n = this.noise(), hp = this._filt('highpass', 900), g = this._gain();
+    this.env(g.gain, t, 0.001, vol, 0.12); n.connect(hp); hp.connect(g); g.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.2);
+    const o = this._osc('sine', 140), og = this._gain();
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.1);
+    this.env(og.gain, t, 0.001, vol * 0.8, 0.12); o.connect(og); og.connect(dest); o.start(t); o.stop(t + 0.2);
+  }
+
+  charm() {
+    const t = this.now;
+    [523, 659, 784, 1047, 1319].forEach((f, i) => {
+      const o = this._osc('sine', f), g = this._gain(), st = t + i * 0.05;
+      this.env(g.gain, st, 0.01, 0.18, 2.2); o.connect(g); g.connect(this.fx); o.start(st); o.stop(st + 2.4);
+    });
+  }
+
   // ---------- the lady ----------
   moan(dest = this.ladyP) {
     const t = this.now, dur = rnd(2.0, 3.2), f0 = rnd(190, 250);

@@ -23,6 +23,8 @@
   @keyframes grain { 0%{transform:translate(0,0)} 25%{transform:translate(-5%,3%)} 50%{transform:translate(4%,-4%)} 75%{transform:translate(-3%,-2%)} }
   #flash { position: fixed; inset: 0; pointer-events: none; background: #600; opacity: 0; mix-blend-mode: multiply; }
   #flash.on { animation: flash 1.9s forwards; }
+  #flash.holy { animation: holy .9s forwards; }
+  @keyframes holy { 0% { opacity: 1; background: #fff; mix-blend-mode: normal } 100% { opacity: 0; background: #cfe0ff; mix-blend-mode: normal } }
   @keyframes flash { 0%{opacity:.9; background:#fff} 8%{opacity:.85; background:#900} 60%{opacity:.6} 100%{opacity:1; background:#000; mix-blend-mode: normal} }
   #hideOverlay { position: fixed; inset: 0; pointer-events: none;
     background: repeating-linear-gradient(to bottom, #000 0 34px, rgba(0,0,0,.25) 34px 46px); }
@@ -51,6 +53,32 @@
   #minimap.off, #floorLabel.off { display: none; }
   #floorLabel { position: absolute; right: 18px; top: calc(18px + var(--mmh, 140px)); margin-top: 6px; font-size: 11px; letter-spacing: 3px; opacity: .75; text-align: right; }
   #stance { position: absolute; left: 22px; top: 58px; font-size: 13px; letter-spacing: 3px; opacity: .7; }
+  #coinsHud { position: absolute; left: 132px; top: 22px; font-size: 18px; color: #ffd060; text-shadow: 0 0 6px #000; }
+  #hintHud { position: absolute; left: 22px; top: 80px; font-size: 13px; letter-spacing: 2px; opacity: .8; }
+  #hintHud .desk-only { opacity: .6; }
+  body.touch #hintHud .desk-only { display: none; }
+  #hintBox { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+  #hintArrow { font-size: 54px; color: #ffd060; text-shadow: 0 0 18px rgba(255,200,80,.8); display: inline-block; transform-origin: 50% 50%; margin-bottom: 4px; }
+  #hintArrow { rotate: -90deg; font-family: Arial, 'Segoe UI Symbol', sans-serif; font-size: 64px; line-height: 1; }
+  #hintText { font-size: 18px; background: rgba(0,0,0,.55); padding: 6px 14px; }
+  #hintBox.danger #hintText { color: #e0413a; }
+  #hintBox.danger #hintArrow { color: #e0413a; text-shadow: 0 0 18px rgba(220,40,30,.8); }
+  .btnRow { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  button.alt { border-color: #b8902a; font-size: 24px; }
+  button.alt:hover { background: #b8902a; }
+  #store { overflow-y: auto; justify-content: flex-start; padding-top: 30px; }
+  #store h2 { font-family: 'Creepster', cursive; font-weight: 400; font-size: clamp(40px, 9vw, 80px); margin: 0; color: #d8a640; }
+  #storeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; width: min(940px, 100%); margin: 6px 0 22px; }
+  .item { border: 1px solid rgba(216,207,191,.2); background: rgba(20,10,8,.75); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 6px; }
+  .item.owned { border-color: rgba(120,200,120,.4); }
+  .item .icon { font-size: 34px; }
+  .item .name { font-size: 18px; color: #e6c27a; }
+  .item .desc { font-size: 13px; opacity: .8; line-height: 1.45; flex: 1; }
+  .item .have { font-size: 11px; letter-spacing: 2px; opacity: .6; }
+  .item .buy { font-family: 'Special Elite', monospace; font-size: 16px; padding: 6px 10px; border-color: #b8902a; }
+  .item .buy:disabled { opacity: .35; cursor: default; background: transparent; color: inherit; box-shadow: none; }
+  .tbtns .dim { opacity: .35; }
+  body.touch #coinsHud { top: 18px; }
   #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 22px; text-align: center; max-width: 90vw;
     opacity: 0; transition: opacity .5s; text-shadow: 0 0 8px #000; }
   #toast.show { opacity: 1; }
@@ -108,6 +136,9 @@
 
 <div id="hud" class="hidden">
   <div id="keys"></div>
+  <div id="coinsHud">🪙 <span class="coinCount">0</span></div>
+  <div id="hintHud">👁 <span id="hintCount">1</span> <span class="desk-only">[H] hint</span></div>
+  <div id="hintBox" class="hidden"><div id="hintArrow">➤</div><div id="hintText"></div></div>
   <canvas id="minimap"></canvas>
   <div id="floorLabel"></div>
   <div id="stance">WALKING</div>
@@ -128,7 +159,7 @@
   <div class="tbtns">
     <div id="tLight">LIGHT</div><div id="tUse">USE</div>
     <div id="tCrouch">SNEAK</div><div id="tRun">RUN</div>
-    <div id="tThrow" class="hidden">THROW</div>
+    <div id="tThrow" class="hidden">THROW</div><div id="tHint">HINT</div>
   </div>
 </div>
 
@@ -147,6 +178,7 @@
     <b>Hold E</b><span>at a closed door: press your ear to it and listen</span>
     <b>Q / R</b><span>peek around corners</span>
     <b>G / Right click</b><span>throw what you carry, to lure her away</span>
+    <b>H</b><span>hint: see where she is (1 free per game)</span>
     <b>M</b><span>toggle mini map</span>
   </div>
   <div class="controls touch-only">
@@ -158,8 +190,9 @@
     <b>LIGHT</b><span>flashlight (she sees it from far away)</span>
     <b>Hold USE</b><span>at a closed door: listen through it</span>
     <b>THROW</b><span>throw what you carry, to lure her away</span>
+    <b>HINT</b><span>see where she is (1 free per game)</span>
   </div>
-  <button id="startBtn">Enter the villa</button>
+  <div class="btnRow"><button id="startBtn">Enter the villa</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button></div>
   <div class="small">Headphones strongly recommended 🎧</div>
   <div class="small credit">Ghost model: <a href="https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd" target="_blank" rel="noopener">“Terrifying Hooded Horror Woman”</a> by PurplePoint, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>
 </div>
@@ -172,15 +205,21 @@
 <div id="dead" class="screen hidden">
   <h2>She found you</h2>
   <p class="story">You survived <span id="deadTime">0:00</span>.</p>
-  <button class="retry">Try again</button>
+  <div class="btnRow"><button class="retry">Try again</button><button class="storeBtn alt" data-from="dead">Store · 🪙 <span class="coinCount">0</span></button></div>
 </div>
 
 <div id="won" class="screen hidden">
   <h2>You escaped</h2>
-  <p class="story">The cold night air has never felt so good. Escape time: <span id="wonTime">0:00</span>.<br>Behind you, a door slowly creaks shut…</p>
-  <button class="retry">Play again</button>
+  <p class="story">The cold night air has never felt so good. Escape time: <span id="wonTime">0:00</span>. You earned <b>🪙 <span id="wonCoins">0</span></b> coins.<br>Behind you, a door slowly creaks shut…</p>
+  <div class="btnRow"><button class="retry">Play again</button><button class="storeBtn alt" data-from="won">Store · 🪙 <span class="coinCount">0</span></button></div>
 </div>
 
 <script type="module" src="js/main.js"></script>
+<div id="store" class="screen hidden">
+  <h2>The Pawn Shop</h2>
+  <p class="story">Coins you pick up in the mansion are kept between games. Spend them wisely.<br>You have <b>🪙 <span class="coinCount">0</span></b> coins.</p>
+  <div id="storeGrid"></div>
+  <button id="storeBack">Back</button>
+</div>
 </body>
 </html>

@@ -11,6 +11,63 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const sound = new Sound();
+
+// ============================================================ coins, store, saved progress
+const SAVE_KEY = 'scaryvilla.save.v1';
+const save = (() => {
+  const fresh = { coins: 20, items: {} };   // a little pocket money to try the store
+  try { return Object.assign(fresh, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { return fresh; }
+})();
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode: progress lasts this visit */ } };
+const owned = id => save.items[id] || 0;
+const STORE = [
+  { id: 'hint', icon: '👁', name: 'Ghost sense', desc: 'One extra hint: see where she is for 6 seconds. (You get 1 free hint every game.)', price: 10, consumable: true },
+  { id: 'firecracker', icon: '🧨', name: 'Firecracker', desc: 'Start your next game holding one. Throw it and it bangs for 4 seconds: she can\'t resist.', price: 15, consumable: true },
+  { id: 'map', icon: '🗺', name: 'Old floor plan', desc: 'Start your next game with the whole mansion already on your map.', price: 20, consumable: true },
+  { id: 'charm', icon: '🧿', name: 'Protective charm', desc: 'Survive being caught once. She recoils and vanishes elsewhere.', price: 50, consumable: true },
+  { id: 'shoes', icon: '🥿', name: 'Soft slippers', desc: 'Permanent: your footsteps are much quieter.', price: 40 },
+  { id: 'lungs', icon: '🫁', name: 'Iron lungs', desc: 'Permanent: run for longer and catch your breath faster.', price: 35 },
+  { id: 'cell', icon: '🔋', name: 'Long-life battery', desc: 'Permanent: your flashlight lasts much longer.', price: 35 },
+  { id: 'lens', icon: '🔦', name: 'Wide lens', desc: 'Permanent: a brighter, wider flashlight beam.', price: 45 },
+];
+function addCoins(n, why) {
+  save.coins += n; persist(); updateCoinsHud();
+  if (why) toast(`+${n} coins · ${why}`, 2.5);
+}
+function updateCoinsHud() {
+  document.querySelectorAll('.coinCount').forEach(el => { el.textContent = save.coins; });
+}
+function renderStore() {
+  updateCoinsHud();
+  const grid = document.getElementById('storeGrid'); grid.innerHTML = '';
+  for (const it of STORE) {
+    const have = owned(it.id), maxed = !it.consumable && have > 0, afford = save.coins >= it.price;
+    const card = document.createElement('div'); card.className = 'item' + (maxed ? ' owned' : '');
+    card.innerHTML = `<div class="icon">${it.icon}</div><div class="name">${it.name}</div><div class="desc">${it.desc}</div>
+      <div class="have">${it.consumable ? `You have: ${have}` : maxed ? 'OWNED' : 'Upgrade'}</div>`;
+    const b = document.createElement('button'); b.className = 'buy';
+    b.textContent = maxed ? 'Owned' : `🪙 ${it.price}`; b.disabled = maxed || !afford;
+    b.addEventListener('click', () => {
+      if (save.coins < it.price || (maxed)) return;
+      save.coins -= it.price; save.items[it.id] = have + 1; persist();
+      if (sound.ready) sound.coin();
+      renderStore();
+    });
+    card.appendChild(b); grid.appendChild(card);
+  }
+}
+let storeReturn = 'start';
+function openStore(from) {
+  storeReturn = from;
+  ['start', 'dead', 'won'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  renderStore(); document.getElementById('store').classList.remove('hidden');
+}
+document.querySelectorAll('.storeBtn').forEach(b => b.addEventListener('click', () => openStore(b.dataset.from)));
+updateCoinsHud();
+document.getElementById('storeBack').addEventListener('click', () => {
+  document.getElementById('store').classList.add('hidden');
+  document.getElementById(storeReturn).classList.remove('hidden');
+});
 if (isTouch) document.body.classList.add('touch');
 
 // ============================================================ grid (one per floor)
@@ -113,7 +170,19 @@ function photo(name, map, rx = 1, ry = rx, srgb = false) {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-const pbr = (name, rx = 1, ry = rx) => ({ map: photo(name, 'diff', rx, ry, true), normalMap: photo(name, 'nor_gl', rx, ry), roughnessMap: photo(name, 'rough', rx, ry), roughness: 1 });
+function pbrMat(name, rx = 1, ry = rx, extra = {}, fallback = null) {
+  const mat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 0.85, ...extra });
+  const maps = {}; let loaded = 0;
+  for (const [k, file, srgb] of [['map', 'diff', true], ['normalMap', 'nor_gl', false], ['roughnessMap', 'rough', false]]) {
+    maps[k] = texLoader.load(`${TEX_DIR}${name}_${file}_1k.jpg`, () => {
+      if (++loaded < 3) return;
+      Object.assign(mat, maps); mat.roughness = 1; mat.needsUpdate = true;
+    });
+    const t = maps[k]; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  }
+  return mat;
+}
 
 const wallMat = new THREE.MeshStandardMaterial({ map: TX.wallpaper(), roughness: 0.92 });
 Promise.all(['decrepit_wallpaper_diff_1k.jpg', 'dark_paneled_wood_diff_1k.jpg'].map(f => new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = TEX_DIR + f; })))
@@ -123,9 +192,9 @@ Promise.all(['decrepit_wallpaper_diff_1k.jpg', 'dark_paneled_wood_diff_1k.jpg'].
     wallMat.roughnessMap = photo('decrepit_wallpaper', 'rough'); wallMat.roughness = 1;
     wallMat.needsUpdate = true;
   }).catch(() => { /* keep the canvas wallpaper */ });
-const woodMat = new THREE.MeshStandardMaterial(pbr('dark_paneled_wood'));
-const darkWood = new THREE.MeshStandardMaterial({ ...pbr('dark_wood'), color: 0xc8b0a0 });
-const stairWood = new THREE.MeshStandardMaterial({ ...pbr('dark_wood', 0.5), color: 0x8a6a52 });
+const woodMat = pbrMat('dark_paneled_wood', 1, 1, {}, TX.wood());
+const darkWood = pbrMat('dark_wood', 1, 1, { color: 0xc8b0a0 });
+const stairWood = pbrMat('dark_wood', 0.5, 0.5, { color: 0x8a6a52 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xa07a35, roughness: 0.35, metalness: 0.8 });
 const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.3, metalness: 0.9 });
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffc070 });
@@ -153,13 +222,13 @@ function buildWorld() {
     scene.add(walls);
   }
   const W = COLS * S, D = ROWS * S, mx = (COLS - 1) * S / 2, mz = (ROWS - 1) * S / 2;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial(pbr('herringbone_parquet', COLS, ROWS)));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('herringbone_parquet', COLS, ROWS, {}, TX.floor(COLS / 1.3, ROWS / 1.3)));
   ground.rotation.x = -Math.PI / 2; ground.position.set(mx, 0, mz); ground.receiveShadow = true; scene.add(ground);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ ...pbr('ceiling_interior', COLS, ROWS), normalScale: new THREE.Vector2(0.4, 0.4) }));
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('ceiling_interior', COLS, ROWS, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(COLS / 2, ROWS / 2)));
   roof.rotation.x = Math.PI / 2; roof.position.set(mx, fy(NF - 1) + H, mz); scene.add(roof);
   // between floors: per-cell ceiling tiles below and floor tiles above, with holes over the stairs
-  const tileFloorMat = new THREE.MeshStandardMaterial(pbr('herringbone_parquet'));
-  const tileCeilMat = new THREE.MeshStandardMaterial({ ...pbr('ceiling_interior'), normalScale: new THREE.Vector2(0.4, 0.4) });
+  const tileFloorMat = pbrMat('herringbone_parquet', 1, 1, {}, TX.floor(1, 1));
+  const tileCeilMat = pbrMat('ceiling_interior', 1, 1, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(1, 1));
   for (let f = 1; f < NF; f++) {
     const cells = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!'#E'.includes(G[f][r][c]) && !stairAt(r, c)) cells.push([r, c]);
@@ -684,7 +753,7 @@ function buildKey(f, x, z) {
 buildWorld();
 
 // ============================================================ loot: throwables and batteries
-const ITEM_NAMES = { bottle: 'bottle', can: 'tin can', book: 'book', battery: 'battery' };
+const ITEM_NAMES = { bottle: 'bottle', can: 'tin can', book: 'book', battery: 'battery', firecracker: 'firecracker' };
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 function makeItemMesh(kind) {
   const g = new THREE.Group();
@@ -698,6 +767,9 @@ function makeItemMesh(kind) {
   } else if (kind === 'book') {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.045, 0.23), new THREE.MeshStandardMaterial({ color: [0x3b1a10, 0x10202a, 0x2a2a10][(Math.random() * 3) | 0], roughness: 0.8 })); b.position.y = 0.023; g.add(b);
     const pages = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.215), new THREE.MeshStandardMaterial({ color: 0xd8ccaa })); pages.position.set(0.006, 0.023, 0); g.add(pages);
+  } else if (kind === 'firecracker') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.6 })); c.position.y = 0.07; g.add(c);
+    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.05, 4), new THREE.MeshStandardMaterial({ color: 0xd8c8a0 })); fuse.position.y = 0.165; g.add(fuse);
   } else {
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4 })); c.position.y = 0.04; g.add(c);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.03, 12), new THREE.MeshStandardMaterial({ color: 0xc8a020, emissive: 0x3a2a00, roughness: 0.4 })); band.position.y = 0.065; g.add(band);
@@ -705,6 +777,16 @@ function makeItemMesh(kind) {
   }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
+}
+const coins = [];
+const coinGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.012, 20).rotateX(Math.PI / 2);
+const coinMat = new THREE.MeshStandardMaterial({ color: 0xf0c040, emissive: 0x7a5200, metalness: 0.9, roughness: 0.25 });
+function addCoin(f, x, z) {
+  const g = new THREE.Group(); g.position.set(x, fy(f) + 0.3, z);
+  g.add(new THREE.Mesh(coinGeo, coinMat));
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }));
+  spr.scale.setScalar(0.45); g.add(spr);
+  scene.add(g); coins.push({ f, x, z, g, taken: false });
 }
 function addPickup(kind, f, x, z, y = fy(f)) {
   const g = makeItemMesh(kind);
@@ -731,6 +813,7 @@ function addPickup(kind, f, x, z, y = fy(f)) {
     cands.sort(() => Math.random() - 0.5);
     const kinds = ['battery', 'battery', 'battery', 'bottle', 'bottle', 'bottle', 'can', 'can', 'can', 'book', 'book'];
     kinds.forEach((kind, i) => { const [r, c] = cands[i]; addPickup(kind, f, cx(c) + rnd(-0.7, 0.7), cz(r) + rnd(-0.7, 0.7)); });
+    for (let i = kinds.length; i < kinds.length + 16; i++) { const [r, c] = cands[i]; addCoin(f, cx(c) + rnd(-0.8, 0.8), cz(r) + rnd(-0.8, 0.8)); }
   }
   // something to throw right at the start
   addPickup('can', playerStart[0], cx(playerStart[2]) + 0.9, cz(playerStart[1]) + 0.3);
@@ -868,6 +951,7 @@ const P = {
   yaw: Math.PI, pitch: 0, crouch: false, stamina: 1, eye: 1.65, bob: 0,
   stepAcc: 0, cell: -1, light: true, hidden: null, keys: 0, noise: 0,
   battery: 1, batteryWarned: false, holding: null, lean: 0, leanOff: 0,
+  freeHints: 1, hintT: 0, charm: false, quiet: 1, stamDrain: 0.22, stamRegen: 1, batLife: 170,
 };
 const flashlight = new THREE.SpotLight(0xfff1d6, FLASH, 30, 0.55, 0.45, 1.2);
 flashlight.position.set(0.18, -0.15, 0.05);
@@ -923,6 +1007,7 @@ addEventListener('keydown', e => {
   if (state !== 'playing') return;
   if (e.code === 'KeyE' && !e.repeat) usePress();
   if (e.code === 'KeyG' && !e.repeat) throwItem();
+  if (e.code === 'KeyH' && !e.repeat) useHint();
   if (e.code === 'KeyF') toggleLight();
   if (e.code === 'KeyC' || e.code === 'ControlLeft') P.crouch = !P.crouch;
   if (e.code === 'KeyM') { $('minimap').classList.toggle('off'); $('floorLabel').classList.toggle('off'); }
@@ -1011,7 +1096,37 @@ $('startBtn').addEventListener('click', () => {
   toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5);
   setTimeout(() => state === 'playing' && sound.hum(), 4000);
   storm.next = 6;
+  applyLoadout();
 });
+function applyLoadout() {
+  const used = [];
+  if (owned('shoes')) P.quiet = 0.55;
+  if (owned('lungs')) { P.stamDrain = 0.13; P.stamRegen = 1.6; }
+  if (owned('cell')) P.batLife = 300;
+  if (owned('lens')) { flashlight.angle = 0.68; flashlight.userData.boost = 1.3; }
+  if (owned('map') > 0) { save.items.map--; explored.forEach(a => a.fill(1)); used.push('floor plan'); }
+  if (owned('firecracker') > 0) { save.items.firecracker--; setHeld('firecracker'); used.push('firecracker'); }
+  if (owned('charm') > 0) { P.charm = true; used.push('charm (worn)'); }
+  persist(); updateCoinsHud();
+  if (used.length) setTimeout(() => state === 'playing' && toast(`From the store: ${used.join(', ')}`, 3), 5200);
+}
+function hintsLeft() { return P.freeHints + owned('hint'); }
+function useHint() {
+  if (state !== 'playing' || P.hintT > 0) return;
+  if (P.freeHints > 0) P.freeHints--;
+  else if (owned('hint') > 0) { save.items.hint--; persist(); }
+  else { toast('No hints left. Buy more in the store with coins.', 2.5); return; }
+  P.hintT = 6; sound.hintPing();
+}
+function hintText() {
+  const dx = L.pos.x - P.pos.x, dz = L.pos.z - P.pos.z, d = Math.hypot(dx, dz);
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  const ang = Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz);   // + = to your right
+  const dir = Math.abs(ang) < 0.5 ? 'ahead of you' : Math.abs(ang) > 2.6 ? 'behind you' : ang > 0 ? 'to your right' : 'to your left';
+  const floor = L.f === P.f ? '' : L.f > P.f ? 'upstairs, ' : 'downstairs, ';
+  return { text: `She is ${floor}${Math.round(d)} m away, ${dir}.`, ang, near: d < 8 && L.f === P.f };
+}
+
 $('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'playing'; lockPointer(); });
 document.querySelectorAll('.retry').forEach(b => b.addEventListener('click', () => location.reload()));
 
@@ -1046,6 +1161,7 @@ if (isTouch) {
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', e => { e.preventDefault(); down(); }); if (up) b.addEventListener('touchend', e => { e.preventDefault(); up(); }); };
   btn('tUse', () => usePress(), () => useRelease());
   btn('tThrow', () => throwItem());
+  btn('tHint', () => useHint());
   btn('tLight', () => state === 'playing' && toggleLight());
   btn('tCrouch', () => { P.crouch = !P.crouch; });
   btn('tRun', () => touch.run = true, () => touch.run = false);
@@ -1069,7 +1185,7 @@ function interact() {
     sound.creak(P.crouch ? 0.18 : 0.4, sound.fx, true);
     makeNoise(d.x, d.z, P.crouch ? 3.5 : 7, 'door', d.f);
   } else if (f.type === 'key') {
-    f.k.taken = true; scene.remove(f.k.g); P.keys++;
+    f.k.taken = true; scene.remove(f.k.g); P.keys++; addCoins(5);
     sound.chime(); updateKeysHud();
     const left = KEYS_NEEDED - P.keys;
     toast(left ? `You found a key. ${left} more…` : 'All keys found! Get to the front door!', 4);
@@ -1143,6 +1259,10 @@ function solidAt(f, x, z, y) {
 }
 function impact(p, strength) {
   const f = levelOf(p.pos.y), { x, y, z } = p.pos;
+  if (p.kind === 'firecracker') {
+    bangs.push({ x, z, f, y: groundAt(x, z, f).y + 0.1, t: 4, next: 0, pulse: 0 });
+    p.done = true; scene.remove(p.mesh); return;
+  }
   if (p.kind === 'bottle') {
     sound.oneShot(x, y, z, d => sound.crash(0.8, d)); makeNoise(x, z, 22, 'throw', f);
     const shards = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshStandardMaterial({ map: glassTex, transparent: true, roughness: 0.05, metalness: 0.6, depthWrite: false }));
@@ -1159,7 +1279,23 @@ function settle(p) {
   p.done = true; scene.remove(p.mesh);
   if (p.kind !== 'bottle') addPickup(p.kind, levelOf(p.pos.y), p.pos.x, p.pos.z, p.pos.y - 0.04);
 }
+const bangs = [];
+const bangLight = new THREE.PointLight(0xffc070, 0, 8, 2); scene.add(bangLight);   // one light reused for every flash
+function updateBangs(dt) {
+  bangLight.intensity *= Math.max(0, 1 - dt * 25);
+  for (let i = bangs.length - 1; i >= 0; i--) {
+    const b = bangs[i]; b.t -= dt; b.next -= dt; b.pulse -= dt;
+    if (b.next <= 0) {
+      b.next = rnd(0.12, 0.35);
+      sound.oneShot(b.x, b.y, b.z, d => sound.pop(d, rnd(0.6, 1)));
+      bangLight.position.set(b.x + rnd(-0.3, 0.3), b.y + 0.3, b.z + rnd(-0.3, 0.3)); bangLight.intensity = 18;
+    }
+    if (b.pulse <= 0) { b.pulse = 1; makeNoise(b.x, b.z, 40, 'throw', b.f); }
+    if (b.t <= 0) bangs.splice(i, 1);
+  }
+}
 function updateProjectiles(dt) {
+  updateBangs(dt);
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i]; p.life -= dt;
     const sub = 3, h = dt / sub;
@@ -1406,8 +1542,24 @@ function promptText(f) {
 }
 
 // ============================================================ end states
+function repelWithCharm() {
+  P.charm = false; save.items.charm = Math.max(0, owned('charm') - 1); persist();
+  sound.charm(); sound.scream(0.6);
+  const fl = $('flash'); fl.classList.remove('on'); fl.classList.add('holy'); setTimeout(() => fl.classList.remove('holy'), 900);
+  if (P.hidden) unhide();
+  // she vanishes somewhere far away and needs a moment
+  for (let i = 0; i < 200; i++) {
+    const f = (Math.random() * NF) | 0, r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
+    if (!ladyPassable(f, r, c) || stairAt(r, c) || ch(f, r, c) === 'D') continue;
+    if (Math.hypot(cx(c) - P.pos.x, cz(r) - P.pos.z) + Math.abs(f - P.f) * 10 < 25) continue;
+    L.pos.set(cx(c), 0, cz(r)); L.f = f; L.y = fy(f); break;
+  }
+  L.state = 'wander'; L.path = []; L.grace = 8;
+  toast('The charm shatters! She shrieks and vanishes.', 3.5, true);
+}
 function caught() {
   if (state !== 'playing') return;
+  if (P.charm) { repelWithCharm(); return; }
   state = 'dead'; deadT = 0;
   if (document.pointerLockElement) document.exitPointerLock();
   if (P.hidden) { const w = P.hidden.w; P.pos.set(w.x + w.dc * 0.3, 0, w.z + w.dr * 0.3); }
@@ -1423,6 +1575,8 @@ function caught() {
 
 function win() {
   state = 'won'; exitDoor.opening = true;
+  const bonus = 30 + Math.max(0, 20 - Math.floor((time - startTime) / 30));   // faster escapes pay more
+  addCoins(bonus); $('wonCoins').textContent = bonus;
   exitDoor.locks.forEach(([a, b]) => { scene.remove(a); scene.remove(b); });
   sound.locked(); setTimeout(() => sound.bigDoor(), 300);
   const out = new THREE.PointLight(0xbfd4ff, 0, 30, 1); out.position.set(exitDoor.x, 1.6, exitDoor.z - 0.6); scene.add(out);
@@ -1452,7 +1606,7 @@ function pointBlocked(f, x, z, rad) {
 
 function updateBattery(dt) {
   if (!P.light || P.hidden) return;
-  P.battery = Math.max(0, P.battery - dt / 170);
+  P.battery = Math.max(0, P.battery - dt / P.batLife);
   if (P.battery < 0.2 && !P.batteryWarned) { P.batteryWarned = true; toast('Your flashlight is fading… find a battery.', 3, true); }
   if (P.battery <= 0) { P.light = false; flashlight.visible = false; sound.click(); toast('The flashlight dies. Darkness.', 3, true); }
 }
@@ -1476,8 +1630,8 @@ function updatePlayer(dt) {
   const moving = len > 0.1;
   const wantsRun = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || touch.run) && moving && P.stamina > 0.05;
   const running = wantsRun && !P.crouch;
-  if (running) P.stamina = Math.max(0, P.stamina - dt * 0.22);
-  else P.stamina = Math.min(1, P.stamina + dt * (moving ? 0.1 : 0.18));
+  if (running) P.stamina = Math.max(0, P.stamina - dt * P.stamDrain);
+  else P.stamina = Math.min(1, P.stamina + dt * (moving ? 0.1 : 0.18) * P.stamRegen);
   const speed = P.crouch ? 1.3 : running ? 4.6 : 2.5;
   const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
   const vx = (mx * cos + mz * sin) * speed, vz = (-mx * sin + mz * cos) * speed;
@@ -1500,8 +1654,8 @@ function updatePlayer(dt) {
     const wet = cell === 'w';
     if (wet) { sound.splash(P.crouch ? 0.12 : running ? 0.55 : 0.35); makeNoise(P.pos.x, P.pos.z, P.crouch ? 3 : running ? 15 : 8); }
     else if (P.crouch) { sound.footstep(0.06); P.noise = Math.max(P.noise, 0.05); }
-    else if (running) { sound.footstep(0.6); makeNoise(P.pos.x, P.pos.z, onStairs ? 17 : 15); }
-    else { sound.footstep(0.28); makeNoise(P.pos.x, P.pos.z, 5); }
+    else if (running) { sound.footstep(0.6 * P.quiet); makeNoise(P.pos.x, P.pos.z, (onStairs ? 17 : 15) * (P.quiet < 1 ? 0.75 : 1)); }
+    else { sound.footstep(0.28 * P.quiet); makeNoise(P.pos.x, P.pos.z, 5 * P.quiet); }
     if (onStairs && !P.crouch && Math.random() < 0.3) { sound.creak(0.25); makeNoise(P.pos.x, P.pos.z, 8); }
   }
   const k = key(P.f, r, c);
@@ -1540,6 +1694,11 @@ function updatePlayer(dt) {
     if (!h.panner) h.panner = sound.panner(h.x, h.y + 2, h.z);
     sound.chimes(h.panner, 0.6); makeNoise(h.x, h.z, 11, 'chimes', h.f);
     if (!h.warned) { h.warned = true; toast('Wind chimes! Sneak to duck under them.', 2.5, true); }
+  }
+  // coins: walk over them
+  for (const cn of coins) {
+    if (cn.taken || !near(cn, 0.7)) continue;
+    cn.taken = true; scene.remove(cn.g); sound.coin(); addCoins(1);
   }
   // squeaky toys
   for (const t of toys) {
@@ -1609,6 +1768,7 @@ function updateWorld(dt) {
   for (const a of armors) { a.wob *= 1 - dt * 1.5; a.body.rotation.z = Math.sin(time * 18) * 0.12 * a.wob; a.body.rotation.x = Math.cos(time * 14) * 0.06 * a.wob; }
   for (const h of chimes) { h.swing *= 1 - dt * 0.8; h.tubes.forEach((t, i) => { t.rotation.x = Math.sin(time * 6 + i) * 0.35 * h.swing; t.rotation.z = Math.cos(time * 5 + i * 2) * 0.35 * h.swing; }); }
   updateProjectiles(dt);
+  for (const cn of coins) if (!cn.taken) { cn.g.rotation.y += dt * 2.5; cn.g.position.y = fy(cn.f) + 0.3 + Math.sin(time * 2.5 + cn.x) * 0.04; }
   for (const pk of pickups) if (!pk.taken && pk.kind === 'battery') pk.g.rotation.y += dt * 1.2;
   for (const kk of keyItems) if (!kk.taken) { kk.g.rotation.y += dt * 1.5; kk.g.position.y = fy(kk.f) + 0.38 + Math.sin(time * 2 + kk.x) * 0.03; }
 
@@ -1636,7 +1796,7 @@ function updateWorld(dt) {
   });
 
   if (P.light && !P.hidden) {
-    const bat = clamp(P.battery / 0.3, 0, 1), base = FLASH * (0.3 + 0.7 * bat);
+    const bat = clamp(P.battery / 0.3, 0, 1), base = FLASH * (flashlight.userData.boost || 1) * (0.3 + 0.7 * bat);
     const flick = (ladyDist() < 7 && Math.random() < 0.25) || (P.battery < 0.12 && Math.random() < 0.12);
     flashlight.intensity = flick ? rnd(0, base * 0.4) : base;
     flashlight.distance = 16 + 14 * bat;
@@ -1764,6 +1924,7 @@ function drawMinimap() {
   bottles.forEach(b => !b.kicked && seen(b) && dot(b, '#5fae5a'));
   vases.forEach(v => !v.broken && seen(v) && dot(v, '#c8d4ee'));
   toys.forEach(t => seen(t) && dot(t, '#e0c040', 2.5));
+  coins.forEach(cn => !cn.taken && seen(cn) && dot(cn, '#ffd040', 2.5));
   pickups.forEach(pk => !pk.taken && seen(pk) && dot(pk, pk.kind === 'battery' ? '#9fe070' : '#8a8a8a', pk.kind === 'battery' ? 3 : 2));
   for (const lu of lures) if (lu.f === f && time < lu.until) {
     mmx.strokeStyle = `rgba(255,210,120,${1 - (time % 1)})`; mmx.lineWidth = 1;
@@ -1780,7 +1941,7 @@ function drawMinimap() {
   }
   // the lady: filled on your floor, a hollow ring when she's above/below you
   const dl = ladyDist();
-  if (state === 'playing' && (dl < 9 || L.state === 'chase')) {
+  if (state === 'playing' && (dl < 9 || L.state === 'chase' || P.hintT > 0)) {
     const a = 0.55 + Math.sin(time * 9) * 0.45;
     mmx.beginPath(); mmx.arc(tx(L.pos.x), tz(L.pos.z), 3.2, 0, Math.PI * 2);
     if (L.f === f) { mmx.fillStyle = `rgba(230,40,30,${a})`; mmx.fill(); }
@@ -1814,6 +1975,16 @@ function updateHud(dt) {
     const [txt, danger] = listenReadout(listening);
     $('listenText').textContent = txt; $('listen').classList.toggle('danger', danger);
   }
+  // hint arrow + text
+  const hb = $('hintBox');
+  if (P.hintT > 0 && state === 'playing') {
+    P.hintT -= dt;
+    const h = hintText();
+    hb.classList.remove('hidden'); hb.classList.toggle('danger', h.near);
+    $('hintArrow').style.transform = `rotate(${h.ang}rad)`; $('hintText').textContent = h.text;
+  } else hb.classList.add('hidden');
+  $('hintCount').textContent = hintsLeft();
+  if (isTouch) $('tHint').classList.toggle('dim', hintsLeft() === 0);
   $('stance').textContent = P.hidden ? 'HIDDEN' : P.crouch ? 'SNEAKING' : 'WALKING';
   focus = state === 'playing' ? findFocus() : null;
   if (listening && (!focus || focus.door !== listening)) stopListening();
@@ -1855,5 +2026,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; updatePlayer(dt); updateLady(dt); updateWorld(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
