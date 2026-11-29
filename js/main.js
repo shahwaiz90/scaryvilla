@@ -11,6 +11,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const sound = new Sound();
+if (isTouch) document.body.classList.add('touch');
 
 // ============================================================ grid
 const G = MAP.map(r => r.split(''));

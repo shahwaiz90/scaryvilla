@@ -75,6 +75,13 @@
   .tbtns { position: absolute; right: 18px; bottom: 30px; display: grid; grid-template-columns: 70px 70px; gap: 12px; pointer-events: auto; }
   .tbtns div { width: 70px; height: 70px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); display: flex; align-items: center; justify-content: center;
     font-size: 12px; letter-spacing: 1px; background: rgba(0,0,0,.35); }
+  .touch-only { display: none; }
+  body.touch .touch-only { display: grid; }
+  body.touch .desk-only { display: none; }
+  body.touch #meters { top: 84px; bottom: auto; left: 22px; transform: none; width: 40vw; font-size: 10px; }
+  body.touch #stance { top: 56px; }
+  body.touch #prompt { top: 62%; font-size: 16px; }
+  body.touch #toast { top: 24%; font-size: 18px; }
   @media (max-width: 600px) { .controls { font-size: 12px; } .story { font-size: 14px; } }
 </style>
 <script type="importmap">
@@ -117,7 +124,7 @@
   <p class="story">You wake on the cold floor of the old villa. The front door is chained shut with three padlocks.
     Somewhere in these halls, <i>she</i> is listening. Every footstep, every creak, every broken vase draws her closer.
     Find the three keys. Get out. Don't let her see you.</p>
-  <div class="controls">
+  <div class="controls desk-only">
     <b>W A S D</b><span>move</span>
     <b>Mouse</b><span>look</span>
     <b>Shift</b><span>run (loud!)</span>
@@ -125,6 +132,14 @@
     <b>E / Click</b><span>open doors, take keys, hide in wardrobes</span>
     <b>F</b><span>flashlight (she sees it from far away)</span>
     <b>M</b><span>toggle mini map</span>
+  </div>
+  <div class="controls touch-only">
+    <b>Left thumb</b><span>drag to move</span>
+    <b>Right thumb</b><span>drag to look around</span>
+    <b>RUN</b><span>hold to run (loud!)</span>
+    <b>SNEAK</b><span>toggle silent sneaking</span>
+    <b>USE</b><span>open doors, take keys, hide, play things</span>
+    <b>LIGHT</b><span>flashlight (she sees it from far away)</span>
   </div>
   <button id="startBtn">Enter the villa</button>
   <div class="small">Headphones strongly recommended 🎧</div>
