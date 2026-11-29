@@ -92,6 +92,9 @@ export class Sound {
     const lfo2 = this._osc('sine', 0.13), lg2 = this._gain(0.02);
     lfo2.connect(lg2); lg2.connect(wg.gain); lfo2.start();
     n.connect(bp); bp.connect(wg); wg.connect(this.dry); wg.connect(this.verbIn); n.start();
+    // rain on the windows
+    const rn = this.noise(), rhp = this._filt('highpass', 1200), rlp = this._filt('lowpass', 7000), rg = this._gain(0.022);
+    rn.connect(rhp); rhp.connect(rlp); rlp.connect(rg); rg.connect(this.dry); rn.start(0, 0.7);
     // tension pad (gain driven by lady proximity)
     this.tension = this._gain(0);
     const tl = this._filt('lowpass', 2000);
@@ -249,6 +252,92 @@ export class Sound {
         o.connect(g); g.connect(dest); o.start(t); o.stop(t + 3);
       });
     }
+  }
+
+  armor(dest = this.fx, vol = 0.8) {
+    // a suit of armour rattling and clanging
+    const t0 = this.now;
+    for (let i = 0; i < 7; i++) {
+      const t = t0 + i * rnd(0.05, 0.12) + (i > 3 ? 0.25 : 0);
+      [rnd(300, 500), rnd(900, 1400), rnd(2100, 3200)].forEach((f, k) => {
+        const o = this._osc('square', f), bp = this._filt('bandpass', f, 12), g = this._gain();
+        this.env(g.gain, t, 0.001, vol * (0.25 - k * 0.06) * (1 - i / 9), rnd(0.15, 0.5));
+        o.connect(bp); bp.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.6);
+      });
+      const n = this.noise(), hp = this._filt('highpass', 3000), ng = this._gain();
+      this.env(ng.gain, t, 0.001, vol * 0.3, 0.05); n.connect(hp); hp.connect(ng); ng.connect(dest); n.start(t, rnd(0, 1)); n.stop(t + 0.1);
+    }
+  }
+
+  musicBox(dest, dur = 16) {
+    // tinkling lullaby, slightly detuned
+    const t = this.now, mel = [12, 7, 9, 4, 5, 0, 2, 7, 12, 11, 9, 7, 5, 4, 2, 0], nd = 0.38, base = 880;
+    const steps = Math.floor(dur / nd);
+    for (let i = 0; i < steps; i++) {
+      const st = t + i * nd * (1 + i / steps * 0.25), f = base * Math.pow(2, mel[i % mel.length] / 12) * (1 + rnd(-0.004, 0.004));
+      [1, 3.98].forEach((h, k) => {
+        const o = this._osc('sine', f * h), g = this._gain();
+        this.env(g.gain, st, 0.002, k ? 0.04 : 0.22, k ? 0.2 : 1.1);
+        o.connect(g); g.connect(dest); o.start(st); o.stop(st + 1.3);
+      });
+    }
+  }
+
+  chimes(dest = this.fx, vol = 0.5) {
+    const t0 = this.now, notes = [1047, 1175, 1397, 1568, 1760];
+    for (let i = 0; i < 9; i++) {
+      const t = t0 + rnd(0, 1.2), f = notes[(Math.random() * notes.length) | 0];
+      [1, 2.76].forEach((h, k) => {
+        const o = this._osc('sine', f * h), g = this._gain();
+        this.env(g.gain, t, 0.002, vol * (k ? 0.04 : 0.12), rnd(1.0, 2.2));
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 2.5);
+      });
+    }
+  }
+
+  splash(vol = 0.4) {
+    const t = this.now, n = this.noise(), bp = this._filt('bandpass', rnd(900, 1600), 1.2), g = this._gain();
+    bp.frequency.exponentialRampToValueAtTime(400, t + 0.25);
+    this.env(g.gain, t, 0.01, vol, 0.3);
+    n.connect(bp); bp.connect(g); g.connect(this.fx); n.start(t, rnd(0, 1)); n.stop(t + 0.4);
+    for (let i = 0; i < 3; i++) {   // droplets
+      const st = t + rnd(0.05, 0.3), o = this._osc('sine', rnd(900, 1800)), og = this._gain();
+      o.frequency.exponentialRampToValueAtTime(rnd(2000, 3000), st + 0.04);
+      this.env(og.gain, st, 0.002, vol * 0.25, 0.05); o.connect(og); og.connect(this.fx); o.start(st); o.stop(st + 0.1);
+    }
+  }
+
+  squeak(vol = 0.5) {
+    const t = this.now, o = this._osc('square', 900), bp = this._filt('bandpass', 1800, 4), g = this._gain();
+    o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.12); o.frequency.exponentialRampToValueAtTime(1100, t + 0.25);
+    this.env(g.gain, t, 0.01, vol * 0.4, 0.25);
+    o.connect(bp); bp.connect(g); g.connect(this.fx); o.start(t); o.stop(t + 0.35);
+  }
+
+  phoneRing(dest, dur = 2) {
+    // old bell telephone: two bells hammered at ~20 Hz
+    const t = this.now;
+    [[0, 0.9], [1.2, 2.1]].forEach(([a, b]) => {
+      if (a > dur) return;
+      const st = t + a, len = b - a;
+      [1250, 1580].forEach(f => {
+        const o = this._osc('triangle', f), g = this._gain(0), am = this._osc('square', 20), ag = this._gain(0.18);
+        am.connect(ag); ag.connect(g.gain);
+        const env = this._gain(); env.gain.setValueAtTime(0.0001, st); env.gain.linearRampToValueAtTime(0.6, st + 0.02);
+        env.gain.setValueAtTime(0.6, st + len - 0.05); env.gain.linearRampToValueAtTime(0.0001, st + len);
+        o.connect(g); g.connect(env); env.connect(dest);
+        [o, am].forEach(s => { s.start(st); s.stop(st + len + 0.05); });
+      });
+    });
+  }
+
+  thunder(delay = 1.5, vol = 0.8) {
+    const t = this.now + delay, n = this.noise(), lp = this._filt('lowpass', 900), g = this._gain();
+    lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(120, t + 3.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.6); g.gain.exponentialRampToValueAtTime(vol * 0.7, t + 1.0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5);
+    n.connect(lp); lp.connect(g); g.connect(this.dry); g.connect(this.verbIn); n.start(t); n.stop(t + 4.6);
   }
 
   // ---------- the lady ----------

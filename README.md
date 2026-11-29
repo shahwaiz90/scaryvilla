@@ -10,26 +10,31 @@ python3 serve.py
 Then open http://localhost:8770. `serve.py` is a tiny static server with caching turned off, so your edits show up when you reload. Three.js loads from a CDN, so there's nothing to install or build. Any static host works too, including GitHub Pages.
 
 ## How it plays
-- **Noise = danger.** Walking makes a little noise, running makes a lot, and sneaking (C) is almost silent. The noise meter shows how loud you are.
-- **The villa** has 14 rooms: bedrooms, a music room, a study, a library, the main hall, a kitchen, a dining room, a bathroom, a nursery, a pantry and the foyer.
+- **A two-floor mansion in a storm.** A grand three-lane staircase rises from the foyer to an upper gallery, and two narrow servant stairs connect the wings. Lightning flashes through the windows and thunder rolls a moment later.
+- **The 3 keys** are hidden across both floors (at least one on each), in different places every game.
+- **Noise = danger.** Walking makes a little noise, running makes a lot, and sneaking (C) is almost silent. The noise meter shows how loud you are. Sound carries between floors, but much more weakly.
 - **Things that make noise:**
   - **Vases** smash (very loud).
-  - **Creaky boards** creak. Look for broken planks.
-  - **Bottles** get kicked and roll away. Sneak past them.
+  - **Creaky boards** creak. Look for broken planks. The stairs creak too.
+  - **Bottles** get kicked and roll away unless you sneak.
   - **Broken glass** crunches on every step.
+  - **Puddles** splash.
+  - **Squeaky toys** squeak when you step near them.
+  - **Suits of armour** come crashing down if you brush past them. Sneak by.
+  - **Wind chimes** hang low enough that you have to duck (sneak) to pass under them silently.
   - The **piano** is deafening if you play it or run into it.
-  - **Grandfather clocks** chime now and then, which can draw her near.
-- **Gramophones** are your weapon: wind one up and it plays for 12 seconds, luring her to it while you sneak somewhere else. Each one needs 45 seconds before it can play again.
-- When she hears you, she whispers or hisses and walks toward the sound. If she **sees** you, she screams and chases you.
-- Your **flashlight** helps you see, but she can spot it from much farther away, even when she's facing away from you.
+  - **Grandfather clocks** chime now and then.
+  - **Telephones** ring out of nowhere, and she comes to answer. Get there first and pick it up.
+- **Lures:** wind up a **gramophone** or a **music box** and it plays for a while, drawing her to it while you sneak somewhere else.
+- When she hears you, she whispers or hisses and comes to check, taking the stairs if she has to. If she **sees** you, she screams and chases you.
+- Your **flashlight** helps you see, but she can spot it from much farther away.
 - **Wardrobes** let you hide. If she watched you get in, she'll drag you out.
-- Keys appear in different places each game, and she gets faster with every key you find.
-- A **mini map** (top right, toggle with M) reveals rooms as you explore them. It shows keys you've spotted, noise hazards and the exit. She only shows up when she's close or chasing you, and a red ripple marks where you last heard her.
-- All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones to tell where she is.
+- The **mini map** (M) shows the floor you're on and reveals rooms as you explore them. When she's close, a solid dot means she's on your floor and a dashed ring means she's above or below you.
+- All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones.
 
 ## Files
-- `js/map.js`: the villa layout as an ASCII grid, with a legend. Edit it to redesign the house.
-- `js/main.js`: world building, player, AI (hearing, sight, BFS pathfinding), noise makers, HUD and mini map.
+- `js/map.js`: one ASCII grid per floor, with a legend explaining the symbols and the stair rules. Edit it to redesign the mansion.
+- `js/main.js`: world building, floors and stairs, player, AI (hearing, sight, pathfinding across floors), noise makers, storm, HUD and mini map.
 - `js/lady.js`: the procedural fallback ghost.
 - `js/audio.js`: all the procedural sound effects.
 - `js/textures.js`: wallpaper, floor, wood and paintings, all drawn with canvas.

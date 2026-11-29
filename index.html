@@ -41,7 +41,8 @@
   .meter > div { height: 100%; width: 0; transition: width .1s, background .2s; }
   #stamFill { background: #6c7f8c; }
   #minimap { position: absolute; right: 18px; top: 18px; border: 1px solid rgba(216,207,191,.25); background: rgba(0,0,0,.55); box-shadow: 0 0 18px #000; opacity: .9; }
-  #minimap.off { display: none; }
+  #minimap.off, #floorLabel.off { display: none; }
+  #floorLabel { position: absolute; right: 18px; top: calc(18px + var(--mmh, 140px)); margin-top: 6px; font-size: 11px; letter-spacing: 3px; opacity: .75; text-align: right; }
   #stance { position: absolute; left: 22px; top: 58px; font-size: 13px; letter-spacing: 3px; opacity: .7; }
   #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 22px; text-align: center; max-width: 90vw;
     opacity: 0; transition: opacity .5s; text-shadow: 0 0 8px #000; }
@@ -101,6 +102,7 @@
 <div id="hud" class="hidden">
   <div id="keys"></div>
   <canvas id="minimap"></canvas>
+  <div id="floorLabel"></div>
   <div id="stance">WALKING</div>
   <div id="cross"></div>
   <div id="prompt"></div>
@@ -121,15 +123,15 @@
 
 <div id="start" class="screen">
   <h1>Scary Villa</h1>
-  <p class="story">You wake on the cold floor of the old villa. The front door is chained shut with three padlocks.
-    Somewhere in these halls, <i>she</i> is listening. Every footstep, every creak, every broken vase draws her closer.
-    Find the three keys. Get out. Don't let her see you.</p>
+  <p class="story">A storm rages outside the old mansion. The front door is chained shut with three padlocks, and the keys
+    are hidden somewhere across its two floors. <i>She</i> is listening: every footstep, creak, splash, clang and shattered vase draws her closer.
+    Find the keys. Get out. Don't let her see you.</p>
   <div class="controls desk-only">
     <b>W A S D</b><span>move</span>
     <b>Mouse</b><span>look</span>
     <b>Shift</b><span>run (loud!)</span>
     <b>C</b><span>sneak (silent)</span>
-    <b>E / Click</b><span>open doors, take keys, hide in wardrobes</span>
+    <b>E / Click</b><span>open doors, take keys, hide, wind up music to lure her</span>
     <b>F</b><span>flashlight (she sees it from far away)</span>
     <b>M</b><span>toggle mini map</span>
   </div>
