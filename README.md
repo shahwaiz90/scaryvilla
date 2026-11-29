@@ -50,6 +50,7 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - **The chapel** (upstairs, through the sewing room) is a **safe room**: close its door from the inside and it bolts. She can't get in. She'll pound on the door for a while, then give up.
 - **Wardrobes and built-in closets** let you hide. If she watched you get in, she'll drag you out.
 - The **mini map** (M) shows the floor you're on and reveals rooms as you explore them. When she's close, a solid dot means she's on your floor and a dashed ring means she's above or below you.
+- **Graphics: Low / Medium / High** (start screen; phones default to Low). Low renders at 0.75× resolution with no shadows, fewer lights, simpler textures, shorter view distance and only the key props, about 5× fewer draw calls than High. If the game runs slowly, it suggests switching to Low.
 - **Sound on/off:** use the speaker button on the start screen, the pause screen or the in-game HUD, or press N. Your choice is remembered.
 - **Voices of the house:** the dead of Ashgrove talk to each other in nearby rooms ("Did you hear that?" "Someone is in the house."), react when you're loud, hide or get chased, and replay memories in story mode. They come from the right direction in 3D, with subtitles. Press V to turn them on or off.
 - All audio is generated with Web Audio (no audio files). It's 3D positional, so use headphones.

@@ -40,6 +40,22 @@ document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', 
 document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true }));
 applySound();
 const owned = id => save.items[id] || 0;
+
+// ---------- graphics quality (Low / Medium / High), remembered; phones default to Low
+const GFX_LEVELS = ['low', 'medium', 'high'];
+const GFX = GFX_LEVELS.includes(save.gfx) ? save.gfx : (isTouch ? 'low' : 'high');
+const Q = {
+  low:    { ratio: 0.75, aa: false, shadows: false, shadowSize: 256, lights: 3, cull: 18, fog: 0.07, normalMaps: false, smallTex: true, props: 'few', furniture: false },
+  medium: { ratio: 1, aa: false, shadows: true, shadowSize: 512, lights: 6, cull: 26, fog: 0.055, normalMaps: true, smallTex: true, props: 'all', furniture: true },
+  high:   { ratio: Math.min(devicePixelRatio, 1.5), aa: true, shadows: true, shadowSize: 1024, lights: 10, cull: 32, fog: 0.045, normalMaps: true, smallTex: false, props: 'all', furniture: true },
+}[GFX];
+const FEW_PROPS = new Set(['couch', 'skeleton', 'bathtub', 'corpse', 'coffin', 'doll', 'bed', 'fireplace', 'rocker', 'clock', 'chandelier']);
+const GFX_LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
+document.querySelectorAll('.gfxBtn').forEach(b => {
+  b.textContent = `⚙ Graphics: ${GFX_LABEL[GFX]}`;
+  b.addEventListener('click', e => { e.stopPropagation(); save.gfx = GFX_LEVELS[(GFX_LEVELS.indexOf(GFX) + 1) % 3]; persist(); location.reload(); });
+});
+
 const STORE = [
   { id: 'hint', icon: '👁', name: 'Ghost sense', desc: 'One extra hint: see where she is for 6 seconds. (You get 1 free hint every game.)', price: 10, consumable: true },
   { id: 'firecracker', icon: '🧨', name: 'Firecracker', desc: 'Start your next game holding one. Throw it and it bangs for 4 seconds: she can\'t resist.', price: 15, consumable: true },
@@ -168,10 +184,10 @@ function groundAt(x, z, f) {
 }
 
 // ============================================================ renderer / scene
-const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.25 : 1.5));
+const renderer = new THREE.WebGLRenderer({ antialias: Q.aa, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Q.ratio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = Q.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.55;
@@ -179,7 +195,7 @@ $('game').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
-scene.fog = new THREE.FogExp2(0x0b0908, 0.045);
+scene.fog = new THREE.FogExp2(0x0b0908, Q.fog);
 const HEMI = 0.95, FLASH = 60;   // overall brightness
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 90);
 camera.rotation.order = 'YXZ';
@@ -194,7 +210,7 @@ addEventListener('resize', () => {
 
 // ============================================================ materials
 // Photo textures from Poly Haven (CC0). The hand-drawn canvas textures show until they load.
-const TEX_DIR = isTouch ? 'assets/textures/512/' : 'assets/textures/';   // phones get half-size textures (~1 MB instead of 10)
+const TEX_DIR = Q.smallTex ? 'assets/textures/512/' : 'assets/textures/';   // phones get half-size textures (~1 MB instead of 10)
 const texLoader = new THREE.TextureLoader();
 function photo(name, map, rx = 1, ry = rx, srgb = false) {
   const t = texLoader.load(`${TEX_DIR}${name}_${map}_1k.jpg`);
@@ -205,9 +221,10 @@ function photo(name, map, rx = 1, ry = rx, srgb = false) {
 function pbrMat(name, rx = 1, ry = rx, extra = {}, fallback = null) {
   const mat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 0.85, ...extra });
   const maps = {}; let loaded = 0;
-  for (const [k, file, srgb] of [['map', 'diff', true], ['normalMap', 'nor_gl', false], ['roughnessMap', 'rough', false]]) {
+  const want = Q.normalMaps ? [['map', 'diff', true], ['normalMap', 'nor_gl', false], ['roughnessMap', 'rough', false]] : [['map', 'diff', true]];
+  for (const [k, file, srgb] of want) {
     maps[k] = texLoader.load(`${TEX_DIR}${name}_${file}_1k.jpg`, () => {
-      if (++loaded < 3) return;
+      if (++loaded < want.length) return;
       Object.assign(mat, maps); mat.roughness = 1; mat.needsUpdate = true;
     });
     const t = maps[k]; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
@@ -777,6 +794,7 @@ function placeProps() {
   for (const [name, f, r, c, opt = {}] of PROPS) {
     const cfg = PROP_MODELS[name];
     if (!cfg || keyset.has(key(f, r, c)) || stairAt(r, c)) continue;
+    if (Q.props === 'few' && !FEW_PROPS.has(name)) continue;   // low graphics: only the scares
     if (!opt.side && !opt.table && '#WTDEo'.includes(ch(f, r, c))) continue;
     const g = new THREE.Group(); scene.add(g);
     const inst = { name, f, g, opt, x: 0, z: 0, rock: 0, ph: Math.random() * 10 };
@@ -907,6 +925,7 @@ function decorate() {
   run(0, cx(1) - 0.6, cx(29) + 0.6, cz(8)); run(1, cx(1) - 0.6, cx(29) + 0.6, cz(8)); run(1, cx(7) - 0.4, cx(17) + 0.4, cz(12), 1.1);
   const foyerRun = new THREE.Mesh(new THREE.PlaneGeometry(1.4, S * 2.4), runnerMat(S * 2.4)); foyerRun.rotation.x = -Math.PI / 2; foyerRun.position.set(cx(12), 0.003, cz(20.4)); scene.add(foyerRun);
 
+  if (!Q.furniture) return;   // low graphics: keep the rugs, skip the extra furniture
   // furniture along the walls
   const free = (f, r, c) => {
     if (ch(f, r, c) !== '.' || stairAt(r, c) || furniture.has(key(f, r, c)) || propCells.has(key(f, r, c)) || keyset.has(key(f, r, c))) return false;
@@ -1092,7 +1111,7 @@ function addPickup(kind, f, x, z, y = fy(f)) {
 })();
 
 // distance culling: props far away are lost in the fog anyway, so don't draw them (big win on phones)
-const CULL_DIST = isTouch ? 26 : 32;
+const CULL_DIST = Q.cull;
 const cullables = scene.children.filter(o => {
   if (o === camera || o.isLight || o.isInstancedMesh) return false;
   if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius > 6) return false; }
@@ -1109,7 +1128,7 @@ function cullProps(dt) {
 }
 
 // a fixed pool of point lights that follows you around, so the light count never changes
-const LIGHT_POOL = isTouch ? 6 : 10;
+const LIGHT_POOL = Q.lights;
 const lightPool = Array.from({ length: LIGHT_POOL }, () => { const l = new THREE.PointLight(0xffa860, 0, 14, 1.6); scene.add(l); return l; });
 
 // ============================================================ collision / sight / paths
@@ -1228,8 +1247,8 @@ const P = {
 };
 const flashlight = new THREE.SpotLight(0xfff1d6, FLASH, 30, 0.55, 0.45, 1.2);
 flashlight.position.set(0.18, -0.15, 0.05);
-flashlight.castShadow = !isTouch;   // shadows are costly on phones
-flashlight.shadow.mapSize.set(isTouch ? 512 : 1024, isTouch ? 512 : 1024);
+flashlight.castShadow = Q.shadows;
+flashlight.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
 flashlight.shadow.camera.near = 0.2; flashlight.shadow.bias = -0.0015;
 camera.add(flashlight);
 flashlight.target.position.set(0, -0.3, -5);
@@ -2970,9 +2989,20 @@ function updateHud(dt) {
   $('vignette').style.opacity = state === 'playing' ? clamp(0.3 + (1 - d / 10) * 0.5 + (L.state === 'chase' ? 0.25 : 0), 0.3, 1) : 0.5;
 }
 
+const lag = { t: 0, frames: 0, warned: false };
+function watchLag(raw) {
+  // after ~8 s of play, suggest Low graphics if the frame rate is poor
+  if (lag.warned || state !== 'playing' || document.hidden) return;
+  lag.t += raw; lag.frames++;
+  if (lag.t < 8) return;
+  const fps = lag.frames / lag.t; lag.t = 0; lag.frames = 0;
+  if (fps < 28 && GFX !== 'low') { lag.warned = true; toast(`Running slowly (${Math.round(fps)} fps). Choose "Graphics: Low" on the start screen for smoother play.`, 6); }
+}
+
 function loop() {
   requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+  watchLag(raw);
   time += dt;
   if (state === 'playing') {
     updatePlayer(dt);
@@ -3004,5 +3034,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { renderer, GFX, Q, roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); updateRoamers(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
