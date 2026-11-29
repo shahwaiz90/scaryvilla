@@ -8,6 +8,7 @@
 // The key is only used here, on your machine. It is never put into the game.
 import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { CHATTER, REACT, MEMORIES, VOICE_IDS, lineId } from '../js/voices.js';
+import { ROOMS } from '../js/map.js';
 
 // read ScaryLady/.env if present (it is git-ignored)
 try {
@@ -24,7 +25,11 @@ const out = new URL('../assets/voices/', import.meta.url);
 mkdirSync(out, { recursive: true });
 
 const lines = new Map();
-const add = list => list.forEach(([who, text]) => lines.set(lineId(who, text), [who, text]));
+const roomNames = [...new Set([...ROOMS.map(r => r[5]), 'grand staircase', 'servant stairs', 'mansion'])];
+// lines that name her room are recorded once per room
+const add = list => list.forEach(([who, text]) => {
+  for (const t of text.includes('{room}') ? roomNames.map(n => text.replace('{room}', n)) : [text]) lines.set(lineId(who, t), [who, t]);
+});
 CHATTER.forEach(add);
 Object.values(REACT).forEach(add);
 MEMORIES.forEach(([, , l]) => add(l));
