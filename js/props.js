@@ -35,6 +35,13 @@ export const PROP_MODELS = {
   pumpkin:      { box: [0.45, 0.4, 0.45] },
   raven:        { box: [0.35, 0.3, 0.3] },
   spider:       { box: [0.6, 0.15, 0.6] },
+  // outside: the front lawn and the street
+  o_fountain:     { box: [2.0, 4.0, 2.0] },
+  o_wallfountain: { box: [1.3, 2.2, 1.0] },
+  o_scarecrow:    { box: [1.9, 2.4, 0.5] },
+  o_deadtree:     { box: [5.5, 6.5, 4.5] },
+  o_car:          { box: [2.0, 1.45, 5.1] },
+  o_streetlamp:   { box: [0.45, 3.9, 0.42] },
 };
 
 export const PROP_CREDITS = [
@@ -48,6 +55,8 @@ export const PROP_CREDITS = [
   ['Haunted Mansion - Sofa', 'emmashanks'], ['Haunted Mansion - Fireplace', 'emmashanks'], ['Ornate Ouija Board and Planchette', 'glowbox3d'],
   ['Skull Candle', 'Rickerson.Martines.Aparecido'], ['Cauldron', 'DarrenMcnerney3D'], ['Old Fantasy Potions', 'Muko_Art'],
   ['Halloween Pumpkin - low poly', 'KarolinaRenkiewicz'], ['Ghost Raven', 'ASanches'], ['Spider', 'iamlookingforthebathroom'],
+  ['Old Fountain', 'lpfeffer'], ['Stone Fountain', 'Ro_mulus'], ['Scarecrow', 'ahmagh2e'], ['Dead Tree', 'MaX3Dd'],
+  ['Abandoned Car - Hudson Hornet', 'roh3d'], ['Victorian street lamp', 'pgonarg'],
 ];
 
 // [model, floor, row, col, options]
@@ -57,7 +66,10 @@ export const PROP_CREDITS = [
 //   side: 'n'|'e'|'w'|'s'  a chair at that side of the table in this cell, facing it
 //   front: metres   push out from the wall (e.g. to sit in front of a couch)
 //   inside: { model, box, yaw, y }   another model placed inside this one (a body in the bath)
+//   always: true    rocks all the time, not only when she is near
 export const PROPS = [
+  // ---------------- the front porch: a chair that rocks on its own, and pumpkins left out for no one
+  ['rocker', 0, 23, 10, { always: true }], ['pumpkin', 0, 23, 14], ['pumpkin', 0, 23, 15],
   // ---------------- ground floor
   ['couch', 0, 1, 22], ['skeleton', 0, 1, 22, { front: 0.32, scare: true }],    // the library: someone never got up
   ['fireplace', 0, 1, 25], ['deer', 0, 1, 25, { wall: true, y: 1.75 }],

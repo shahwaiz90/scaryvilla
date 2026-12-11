@@ -3,7 +3,12 @@
 //  #  wall           .  floor          D  door (open / close)     E  front door (exit)
 //  W  wardrobe       O  built-in closet (both hide you)
 //  T  table                  l  chandelier              K  possible key spot
-//  P  player start   L  lady start
+//  P  player start (on the street)   F  start inside the foyer (story checkpoints)   L  lady start
+//
+// Outside (ground floor only; the upper floor has blank ' ' cells there, which count as solid):
+//  ,  lawn            :  gravel drive        -  pavement        ~  street
+//  |  iron fence (you can see through it)    G  the gate (open)
+//  H  hedge           B  road barricade      Z  foot of a corner tower (solid)
 //  ^  stairs rising north (u south, { west, } east); a run of stair cells on the ground
 //     floor must have 'o' (open stairwell) above it on the upper floor, a free cell below
 //     its bottom step and a free landing beyond its top step upstairs.
@@ -44,9 +49,22 @@ export const FLOORS = [
       '#.b...#..l.^^^.a..#...l....b..#',
       '#..l.^#.g..^^^....#.p.......K^#',
       '#.W..^#...........D........W.^#',
-      '#.x...#..c..P..v..#...........#',
+      '#.x...#..c..F..v..#...........#',
       '#.....D...........#..g.....r..#',
       '############E##################',
+      'H,,Z,,,,,,,:::,,,,,,,,,,,,,Z,,H',
+      'H,,,,,,,,,,:::,,,,,,,,,,,,,,,,H',
+      'H,,,,,,,,:::::::,,,,,,,,,,,,,,H',
+      'H,,,,,,,,:::::::,,,,,,,,,,,,,,H',
+      'H,,,,,,,,:::::::,,,,,,,,,,,,,,H',
+      'H,,,,,,,,,,:::,,,,,,,,,,,,,,,,H',
+      'H,,,,,,,,,,:::,,,,,,,,,,,,,,,,H',
+      '|||||||||||GGG|||||||||||||||||',
+      'B-----------------------------B',
+      'B~~~~~~~~~~P~~~~~~~~~~~~~~~~~~B',
+      'B~~~~~~~~~~~~~~~~~~~~~~~~~~~~~B',
+      'B-----------------------------B',
+      'HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH',
     ],
   },
   {
@@ -75,6 +93,19 @@ export const FLOORS = [
       '#.x...#..a.....a..#....W......#',
       '#..K..#...........#.Oh.....K..#',
       '###############################',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
     ],
   },
 ];
@@ -88,7 +119,8 @@ export const ROOMS = [
   [1, 1, 5, 1, 9, 'master bedroom'], [1, 1, 5, 11, 14, 'master bathroom'], [1, 1, 5, 16, 21, 'guest room'], [1, 1, 5, 23, 29, 'attic'],
   [1, 7, 9, 1, 29, 'upstairs corridor'],
   [1, 11, 15, 1, 5, 'upstairs nursery'], [1, 11, 13, 7, 17, 'gallery'], [1, 11, 15, 19, 23, 'sewing room'], [1, 11, 15, 25, 29, 'chapel'],
-  [1, 14, 21, 7, 17, 'balcony over the foyer'], [1, 17, 21, 1, 5, "servants' quarters"], [1, 17, 21, 19, 29, 'playroom'],
+  [1, 14, 21, 7, 17, 'balcony over the foyer'],
+  [0, 23, 29, 1, 29, 'front lawn'], [0, 30, 30, 0, 30, 'front gate'], [0, 31, 34, 1, 29, 'street'], [1, 17, 21, 1, 5, "servants' quarters"], [1, 17, 21, 19, 29, 'playroom'],
 ];
 
 // The safe room: close its door from the inside and it bolts. She can't get in.

@@ -6,6 +6,7 @@ import * as TX from './textures.js';
 import { Sound } from './audio.js';
 import { buildLady } from './lady.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PROP_MODELS, PROPS, PAINTINGS } from './props.js';
 import { CHAPTERS, STEPS, ITEMS, ENDINGS } from './story.js';
 import { Voices, CHATTER, REACT, MEMORIES } from './voices.js';
@@ -45,9 +46,9 @@ const owned = id => save.items[id] || 0;
 const GFX_LEVELS = ['low', 'medium', 'high'];
 const GFX = GFX_LEVELS.includes(save.gfx) ? save.gfx : (isTouch ? 'low' : 'high');
 const Q = {
-  low:    { ratio: 0.75, aa: false, shadows: false, shadowSize: 256, lights: 3, cull: 18, fog: 0.07, normalMaps: false, smallTex: true, props: 'few', furniture: false },
-  medium: { ratio: 1, aa: false, shadows: true, shadowSize: 512, lights: 6, cull: 26, fog: 0.055, normalMaps: true, smallTex: true, props: 'all', furniture: true },
-  high:   { ratio: Math.min(devicePixelRatio, 1.5), aa: true, shadows: true, shadowSize: 1024, lights: 10, cull: 32, fog: 0.045, normalMaps: true, smallTex: false, props: 'all', furniture: true },
+  low:    { ratio: 0.75, aa: false, shadows: false, shadowSize: 256, lights: 3, cull: 18, fog: 0.07, fogOut: 0.04, normalMaps: false, smallTex: true, props: 'few', furniture: false },
+  medium: { ratio: 1, aa: false, shadows: true, shadowSize: 512, lights: 6, cull: 26, fog: 0.055, fogOut: 0.032, normalMaps: true, smallTex: true, props: 'all', furniture: true },
+  high:   { ratio: Math.min(devicePixelRatio, 1.5), aa: true, shadows: true, shadowSize: 1024, lights: 10, cull: 32, fog: 0.045, fogOut: 0.026, normalMaps: true, smallTex: false, props: 'all', furniture: true },
 }[GFX];
 const FEW_PROPS = new Set(['couch', 'skeleton', 'bathtub', 'corpse', 'coffin', 'doll', 'bed', 'fireplace', 'rocker', 'clock', 'chandelier']);
 const GFX_LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
@@ -112,22 +113,30 @@ const G = FLOORS.map(f => f.rows.map(r => r.split('')));
 const ROWS = G[0].length, COLS = G[0][0].length;
 const key = (f, r, c) => (f * 100 + r) * 100 + c;
 const rc = (r, c) => r * 1000 + c;
-const ch = (f, r, c) => (f < 0 || f >= NF || r < 0 || c < 0 || r >= ROWS || c >= COLS) ? '#' : G[f][r][c];
+const ch = (f, r, c) => { if (f < 0 || f >= NF || r < 0 || c < 0 || r >= ROWS || c >= COLS) return '#'; const t = G[f][r][c]; return t === ' ' ? '#' : t; };
 const cx = c => c * S, cz = r => r * S, fy = f => f * FH;
 const cellOf = (x, z) => [Math.round(z / S), Math.round(x / S)];
 const FLOORISH = '.xlvKbgwqh';
 
-let playerStart, ladyStart, exitCell;
+let playerStart, ladyStart, exitCell, foyerStart;
 const closetCells = new Set();
 const keyCands = [];
 for (let f = 0; f < NF; f++) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const t = G[f][r][c];
-  if (t === 'P') { playerStart = [f, r, c]; G[f][r][c] = '.'; }
+  if (t === 'P') { playerStart = [f, r, c]; G[f][r][c] = exitCell && r > exitCell[1] ? ch(f, r, c - 1) : '.'; }
+  if (t === 'F') { foyerStart = [f, r, c]; G[f][r][c] = '.'; }
   if (t === 'L') { ladyStart = [f, r, c]; G[f][r][c] = '.'; }
   if (t === 'K') { keyCands.push([f, r, c]); G[f][r][c] = '.'; }
   if (t === 'E') exitCell = [f, r, c];
   if (t === 'O') { closetCells.add(key(f, r, c)); G[f][r][c] = 'W'; }
 }
+// Outside: everything south of the front wall is the lawn and the street (ground floor only).
+const HOUSE_ROW = exitCell[1];                   // the row of the front wall
+const OUTDOOR = ',:-~G|HBZ';
+const FRONT_Z = cz(HOUSE_ROW) + S / 2;           // the outside face of the front wall
+// The front doors stand open when you arrive, slam shut once you're inside, and open again when you unlock them.
+const front = { trapped: false, escaped: false };
+G[0][exitCell[1]][exitCell[2]] = 'e';            // 'e' = open doorway, 'E' = shut and locked
 const KEYS_NEEDED = 3;
 keyCands.sort(() => Math.random() - 0.5);
 // make sure at least one key is on each floor
@@ -270,17 +279,17 @@ function buildWorld() {
     walls.castShadow = walls.receiveShadow = true;
     scene.add(walls);
   }
-  const W = COLS * S, D = ROWS * S, mx = (COLS - 1) * S / 2, mz = (ROWS - 1) * S / 2;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('herringbone_parquet', COLS, ROWS, {}, TX.floor(COLS / 1.3, ROWS / 1.3)));
+  const HR = HOUSE_ROW + 1, W = COLS * S, D = HR * S, mx = (COLS - 1) * S / 2, mz = (HR - 1) * S / 2;   // floor and roof cover the house only
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('herringbone_parquet', COLS, HR, {}, TX.floor(COLS / 1.3, HR / 1.3)));
   ground.rotation.x = -Math.PI / 2; ground.position.set(mx, 0, mz); ground.receiveShadow = true; scene.add(ground);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('ceiling_interior', COLS, ROWS, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(COLS / 2, ROWS / 2)));
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('ceiling_interior', COLS, HR, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(COLS / 2, HR / 2)));
   roof.rotation.x = Math.PI / 2; roof.position.set(mx, fy(NF - 1) + H, mz); scene.add(roof);
   // between floors: per-cell ceiling tiles below and floor tiles above, with holes over the stairs
   const tileFloorMat = pbrMat('herringbone_parquet', 1, 1, {}, TX.floor(1, 1));
   const tileCeilMat = pbrMat('ceiling_interior', 1, 1, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(1, 1));
   for (let f = 1; f < NF; f++) {
     const cells = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!'#E'.includes(G[f][r][c]) && !stairAt(r, c)) cells.push([r, c]);
+    for (let r = 0; r <= HOUSE_ROW; r++) for (let c = 0; c < COLS; c++) if (!'#E'.includes(G[f][r][c]) && !stairAt(r, c)) cells.push([r, c]);
     const flo = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), tileFloorMat, cells.length);
     const cei = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(Math.PI / 2), tileCeilMat, cells.length);
     cells.forEach(([r, c], i) => {
@@ -314,7 +323,7 @@ function buildWorld() {
     else if (t === 'T') buildTable(f, x, z);
     else if (t === 'v') buildVase(f, x, z);
     else if (t === 'l') buildLamp(f, x, z);
-    else if (t === 'E') buildExit(r, c);
+    else if (t === 'E' || t === 'e') buildExit(r, c);
     else if (t === 'b') buildBottles(f, x, z);
     else if (t === 'g') buildGlass(f, x, z);
     else if (t === 'p') buildPiano(f, r, c);
@@ -331,7 +340,7 @@ function buildWorld() {
       dec.rotation.x = -Math.PI / 2; dec.rotation.z = rnd(0, Math.PI); dec.position.set(x + rnd(-0.3, 0.3), y0 + 0.005, z + rnd(-0.3, 0.3));
       dec.receiveShadow = true; scene.add(dec);
     }
-    if ('#EDo'.includes(t) || stairAt(r, c)) continue;
+    if ('#EeDo '.includes(t) || OUTDOOR.includes(t) || stairAt(r, c)) continue;
     for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (ch(f, r + dr, c + dc) !== '#') continue;
       const outer = r + dr === 0 || c + dc === 0 || r + dr === ROWS - 1 || c + dc === COLS - 1;
@@ -356,6 +365,7 @@ function buildWorld() {
     }
   }
   buildStairs();
+  buildOutdoors();
   buildGrandChandelier();
   placeProps();
   decorate();
@@ -434,6 +444,364 @@ function buildStairs() {
     }
   }
   if (rails.length) mk(rails, darkWood);
+}
+
+// ============================================================ outside: the front of the house, the lawn and the street
+const outdoor = { o: 0, moon: null, moonSpr: null, rain: null, rainSpeed: null, scarecrow: null, warm: null };
+// register a collision box on every cell it overlaps (so big things like the car block from any side)
+function addFootprint(x0, x1, z0, z1, f = 0) {
+  const [r0, c0] = cellOf(x0, z0), [r1, c1] = cellOf(x1, z1);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const k = key(f, r, c);
+    furniture.set(k, [...(furniture.get(k) || []), [x0, x1, z0, z1]]);
+    propCells.add(k);
+  }
+}
+// a Sketchfab model standing outside; foot = [half width, half depth] of what blocks you
+function outProp(name, x, z, yaw = 0, foot = null, scale = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.scale.setScalar(scale); scene.add(g);
+  if (foot) addFootprint(x - foot[0], x + foot[0], z - foot[1], z + foot[1]);
+  loadProp(name).then(gltf => g.add(makeProp(name, gltf).holder)).catch(err => console.warn('prop failed', name, err));
+  return g;
+}
+// a lantern that glows and borrows one of the pooled lights when you're near
+// style: 'post' (sits on top of something), 'hang' (on a chain), 'bare' (just the glow: the model brings its own lantern)
+function outLantern(x, y, z, base = 16, dist = 15, style = 'post') {
+  const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+  const flames = [];
+  if (style !== 'bare') {
+    const iron = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.5, metalness: 0.7 });
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.22), new THREE.MeshBasicMaterial({ color: 0xffc070 })); g.add(glass); flames.push(glass);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.18, 4), iron); cap.position.y = 0.25; cap.rotation.y = Math.PI / 4; g.add(cap);
+    if (style === 'hang') { const ch3 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), iron); ch3.position.y = 0.58; g.add(ch3); }
+  }
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffaa55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
+  spr.scale.setScalar(1.8); g.add(spr);
+  lamps.push({ g, grand: false, flames, spr, x, y, z, f: 0, base, dist, ph: Math.random() * 100, dead: 0, flick: 1 });
+  return g;
+}
+
+function buildOutdoors() {
+  const grp = new THREE.Group(); grp.userData.noCull = true; scene.add(grp);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const add = (mesh, shadow = true) => { mesh.castShadow = shadow; mesh.receiveShadow = true; grp.add(mesh); return mesh; };
+  const place = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => geo.applyMatrix4(m4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one));
+  const box = (w, h, d, x, y, z, rx, ry, rz) => place(new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
+  // many parts that share a material become one mesh: a handful of draw calls for the whole front of the house
+  const bake = (parts, mat, shadow = true) => parts.length ? add(new THREE.Mesh(mergeGeometries(parts), mat), shadow) : null;
+
+  const X0 = -S / 2, X1 = (COLS - 0.5) * S, XM = (X0 + X1) / 2, XW = X1 - X0;
+  const DC = exitCell[2], DX = cx(DC);                        // the front door's column and x
+  const TOP = FH + H;                                         // top of the front wall
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a847a, roughness: 0.92 });
+  const paleStone = new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.85 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.45, metalness: 0.75 });
+
+  // ---------------- the ground: grass, gravel, pavement and road, one tile per cell
+  const mats = {
+    grass: pbrMat('leafy_grass', 1, 1, { color: 0x75805e }),
+    gravel: pbrMat('gravel_floor_02', 1, 1, { color: 0xa8a296 }),
+    pave: pbrMat('asphalt_02', 1, 1, { color: 0xa09e9a }),
+    road: pbrMat('asphalt_02', 1, 1, { color: 0x56565a }),
+  };
+  const surfOf = (r, c) => {
+    const t = ch(0, r, c);
+    if (t === ':' || t === 'G') return 'gravel';
+    if (t === '-') return 'pave';
+    if (t === '~') return 'road';
+    if (t === 'B') return ch(0, r, 1) === '~' ? 'road' : 'pave';
+    return 'grass';
+  };
+  const tiles = { grass: [], gravel: [], pave: [], road: [] };
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) tiles[surfOf(r, c)].push([r, c]);
+  for (const [k, cells] of Object.entries(tiles)) {
+    const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), mats[k], cells.length);
+    cells.forEach(([r, c], i) => { m4.makeTranslation(cx(c), 0, cz(r)); im.setMatrixAt(i, m4); });
+    im.receiveShadow = true; scene.add(im);
+  }
+  // the wider world fades into the fog: overgrown fields, and the road running on past the barricades
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), pbrMat('leafy_grass', 110, 110, { color: 0x3c4532 }));
+  field.rotation.x = -Math.PI / 2; field.position.set(XM, -0.03, FRONT_Z); field.receiveShadow = true; grp.add(field);
+  const zS0 = cz(31) - S / 2, zS1 = cz(34) + S / 2, roadOut = pbrMat('asphalt_02', 12, 4, { color: 0x58585c });
+  for (const sx of [-1, 1]) {
+    const rd = new THREE.Mesh(new THREE.PlaneGeometry(32, zS1 - zS0), roadOut);
+    rd.rotation.x = -Math.PI / 2; rd.position.set(sx < 0 ? X0 - 16 : X1 + 16, -0.01, (zS0 + zS1) / 2); rd.receiveShadow = true; grp.add(rd);
+  }
+  // kerbs and a faded line down the middle of the road
+  const zK0 = cz(31) + S / 2, zK1 = cz(34) - S / 2;
+  bake([box(XW + 64, 0.1, 0.2, XM, 0.05, zK0), box(XW + 64, 0.1, 0.2, XM, 0.05, zK1)], stoneMat, false);
+  const dashes = [];
+  for (let x = X0 - 30; x < X1 + 30; x += 4) dashes.push(new THREE.PlaneGeometry(1.8, 0.12).rotateX(-Math.PI / 2).translate(x, 0.012, (zK0 + zK1) / 2));
+  bake(dashes, new THREE.MeshStandardMaterial({ color: 0x9a9070, roughness: 0.9, transparent: true, opacity: 0.6 }), false).receiveShadow = false;
+
+  // ---------------- the front of the house: brick, with a notch for the doorway and three gables on top
+  const brick = pbrMat('castle_brick_07', 0.4, 0.4, { color: 0x857a72 });      // shape UVs are in metres: one tile every 2.5 m
+  const gables = [[cx(7), 5.4, 2.6], [DX, 7.8, 3.6], [cx(19), 5.4, 2.6]];   // [x, width, height]
+  const dx0 = DX - 1.0, dx1 = DX + 1.0, dh = 2.8;
+  const sh = new THREE.Shape();
+  sh.moveTo(X0, 0); sh.lineTo(dx0, 0); sh.lineTo(dx0, dh); sh.lineTo(dx1, dh); sh.lineTo(dx1, 0); sh.lineTo(X1, 0); sh.lineTo(X1, TOP);
+  for (const [gx, gw, gh] of [...gables].sort((a, b) => b[0] - a[0])) { sh.lineTo(gx + gw / 2, TOP); sh.lineTo(gx, TOP + gh); sh.lineTo(gx - gw / 2, TOP); }
+  sh.lineTo(X0, TOP); sh.lineTo(X0, 0);
+  const facade = add(new THREE.Mesh(new THREE.ShapeGeometry(sh), brick));
+  facade.position.z = FRONT_Z + 0.01;
+  // the house's sides, seen at an angle from the lawn
+  const side = new THREE.Shape(); side.moveTo(0, 0); side.lineTo(FRONT_Z, 0); side.lineTo(FRONT_Z, TOP); side.lineTo(0, TOP); side.lineTo(0, 0);
+  const sideGeo = new THREE.ShapeGeometry(side);
+  const sideL = add(new THREE.Mesh(sideGeo, brick)); sideL.rotation.y = -Math.PI / 2; sideL.position.set(X0 - 0.01, 0, 0);
+  const sideR = add(new THREE.Mesh(sideGeo, brick)); sideR.rotation.y = Math.PI / 2; sideR.position.set(X1 + 0.01, 0, FRONT_Z);
+  // stone trim: a plinth along the bottom, a cornice along the top, and a band between the floors
+  const trim = [box(XW, 0.5, 0.18, XM, 0.25, FRONT_Z + 0.09), box(XW + 0.4, 0.35, 0.45, XM, TOP + 0.05, FRONT_Z + 0.2), box(XW, 0.16, 0.14, XM, FH + 0.05, FRONT_Z + 0.07)];
+  // the doorway: stone surround, and the short passage through the thick front wall
+  trim.push(box(0.36, 3.3, 0.32, dx0 - 0.18, 1.65, FRONT_Z + 0.16), box(0.36, 3.3, 0.32, dx1 + 0.18, 1.65, FRONT_Z + 0.16), box(3.1, 0.42, 0.42, DX, 3.45, FRONT_Z + 0.2));
+  bake(trim, paleStone);
+  const passage = [box(0.3, FH, S, DX - 1.15, FH / 2, cz(HOUSE_ROW)), box(0.3, FH, S, DX + 1.15, FH / 2, cz(HOUSE_ROW)), box(2.0, FH - dh, S, DX, (FH + dh) / 2, cz(HOUSE_ROW))];
+  bake(passage, wallMat);
+
+  // ---------------- windows: dark glass that flashes with the lightning, a few lit by a candle somewhere inside
+  outdoor.warm = new THREE.MeshStandardMaterial({ color: 0x1a0d04, emissive: 0xff9a40, emissiveIntensity: 0.9, roughness: 0.3 });
+  const frames = [], glassD = [], glassW = [], shutters = [];
+  const win = (x, y, w, h, lit) => {
+    const z = FRONT_Z + 0.02;
+    (lit ? glassW : glassD).push(new THREE.PlaneGeometry(w, h).translate(x, y, z + 0.005));
+    frames.push(box(w + 0.24, 0.12, 0.14, x, y + h / 2 + 0.06, z + 0.05), box(w + 0.34, 0.1, 0.24, x, y - h / 2 - 0.05, z + 0.1),
+      box(0.1, h, 0.12, x - w / 2 - 0.05, y, z + 0.05), box(0.1, h, 0.12, x + w / 2 + 0.05, y, z + 0.05),
+      box(w, 0.05, 0.08, x, y + h * 0.18, z + 0.04), box(0.05, h, 0.08, x, y, z + 0.04),
+      box(w + 0.5, 0.2, 0.26, x, y + h / 2 + 0.32, z + 0.12));
+    // shutters, some hanging loose
+    for (const s of [-1, 1]) if (Math.random() < 0.85) shutters.push(box(w / 2 + 0.05, h, 0.05, x + s * (w * 0.75 + 0.14), y, z + 0.06, 0, 0, Math.random() < 0.15 ? s * 0.25 : 0));
+  };
+  const towerCols = [3, 27];
+  for (let c = 1; c < COLS - 1; c += 2) {
+    const nearTower = towerCols.some(tc => Math.abs(c - tc) <= 1);
+    if (!nearTower && Math.abs(c - DC) > 2) win(cx(c), 1.6, 1.0, 1.7, Math.random() < 0.12);
+    if (!nearTower) win(cx(c), FH + 1.55, 1.0, 1.7, Math.random() < 0.15);
+  }
+  // a round window in each gable, and a fanlight over the door
+  for (const [gx, , gh] of gables) {
+    const r = gh > 3 ? 0.62 : 0.45;
+    glassD.push(new THREE.CircleGeometry(r, 18).translate(gx, TOP + gh * 0.4, FRONT_Z + 0.03));
+    frames.push(place(new THREE.TorusGeometry(r, 0.07, 6, 20), gx, TOP + gh * 0.4, FRONT_Z + 0.05));
+  }
+  glassW.push(new THREE.CircleGeometry(0.95, 18, 0, Math.PI).translate(DX, dh + 0.05, FRONT_Z + 0.03));
+  bake(frames, darkWood); bake(shutters, new THREE.MeshStandardMaterial({ color: 0x1c2420, roughness: 0.9 }));
+  bake(glassD, windowMat, false); bake(glassW, outdoor.warm, false);
+
+  // ---------------- the roof: a steep slate slope behind the gables, little roofs over each gable, chimneys
+  const slate = pbrMat('roof_slates_02', XW / 2.4, 4, { color: 0x6a6c74 });
+  const rise = 5, run = 7.5, len = Math.hypot(rise, run), ang = Math.atan2(rise, run);
+  add(new THREE.Mesh(box(XW + 0.8, 0.16, len, XM, TOP + rise / 2 + 0.1, FRONT_Z + 0.55 - run / 2, ang), slate));
+  const gSlate = pbrMat('roof_slates_02', 2, 1.4, { color: 0x6a6c74 }), gr = [];
+  for (const [gx, gw, gh] of gables) {
+    const L = Math.hypot(gw / 2, gh) + 0.35, a = Math.atan2(gh, gw / 2), dep = run * (gh / rise) + 0.9;
+    gr.push(box(L, 0.14, dep, gx - gw / 4, TOP + gh / 2 + 0.08, FRONT_Z + 0.5 - dep / 2, 0, 0, a));
+    gr.push(box(L, 0.14, dep, gx + gw / 4, TOP + gh / 2 + 0.08, FRONT_Z + 0.5 - dep / 2, 0, 0, -a));
+  }
+  bake(gr, gSlate);
+  const chim = [];
+  for (const x of [cx(10), cx(22)]) chim.push(box(1.1, 3.4, 1.1, x, TOP + rise - 0.6, FRONT_Z - run + 1.5), box(1.35, 0.25, 1.35, x, TOP + rise + 1.2, FRONT_Z - run + 1.5));
+  bake(chim, pbrMat('castle_brick_07', 1, 1.6, { color: 0x6e645e }));
+
+  // ---------------- two corner towers with pointed slate caps
+  const towerGlass = [];
+  for (const [i, tc] of towerCols.entries()) {
+    const x = cx(tc), z = FRONT_Z + 0.25, h = i ? 9.6 : 12.4, rad = 1.5;
+    const tm = pbrMat('castle_brick_07', 2 * Math.PI * rad / 2.5, h / 2.5, { color: 0x857a72 });
+    const body = add(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.05, h, 22, 1, true), tm)); body.position.set(x, h / 2, z);
+    const parts = [place(new THREE.CylinderGeometry(rad + 0.18, rad + 0.18, 0.32, 22), x, h, z), place(new THREE.CylinderGeometry(rad + 0.12, rad + 0.12, 0.4, 22), x, 0.2, z)];
+    bake(parts, paleStone);
+    const capH = h * 0.5;
+    const cone = add(new THREE.Mesh(new THREE.ConeGeometry(rad + 0.45, capH, 22), pbrMat('roof_slates_02', 3, 2, { color: 0x5e6068 })));
+    cone.position.set(x, h + 0.16 + capH / 2, z);
+    const spire = add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 1.4, 6), ironMat)); spire.position.set(x, h + capH + 0.8, z);
+    for (const y of [2.0, FH + 1.6, h - 1.6]) for (const a of [-0.55, 0.55]) {
+      if (y > h - 1) continue;
+      towerGlass.push(place(new THREE.PlaneGeometry(0.45, 1.1), x + Math.sin(a) * (rad + 0.03), y, z + Math.cos(a) * (rad + 0.03), 0, a, 0));
+    }
+  }
+  bake(towerGlass, Math.random() < 0.5 ? outdoor.warm : windowMat, false);
+
+  // ---------------- the porch: boards, two columns, a slate roof and a lantern over the door
+  const pz0 = FRONT_Z, pz1 = FRONT_Z + 2.6, px0 = cx(10) - S / 2, px1 = cx(14) + S / 2;
+  add(new THREE.Mesh(box(px1 - px0, 0.08, pz1 - pz0, (px0 + px1) / 2, 0.04, (pz0 + pz1) / 2), darkWood), false);
+  const cols = [];
+  for (const x of [px0 + 0.5, px1 - 0.5]) { cols.push(place(new THREE.CylinderGeometry(0.15, 0.18, 3.4, 12), x, 1.7, pz1 - 0.3)); addFootprint(x - 0.22, x + 0.22, pz1 - 0.52, pz1 - 0.08); }
+  bake(cols, paleStone);
+  add(new THREE.Mesh(box(px1 - px0 + 0.6, 0.18, pz1 - pz0 + 0.5, (px0 + px1) / 2, 3.55, (pz0 + pz1) / 2 + 0.2, 0.12), gSlate));
+  outLantern(DX, 2.85, FRONT_Z + 1.3, 18, 14, 'hang');
+  outProp('o_wallfountain', cx(7), FRONT_Z + 0.55, 0, [0.7, 0.55]);
+
+  // ---------------- the fountain in the middle of the drive: a round stone basin of black water
+  const fr = 26, fc = DC, fxp = cx(fc), fzp = cz(fr);
+  const basin = [place(new THREE.CylinderGeometry(2.0, 2.1, 0.6, 28, 1, true), fxp, 0.3, fzp), place(new THREE.CylinderGeometry(1.78, 1.78, 0.6, 28, 1, true), fxp, 0.3, fzp),
+    place(new THREE.RingGeometry(1.76, 2.04, 28).rotateX(-Math.PI / 2), fxp, 0.6, fzp)];
+  bake(basin, new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 0.9, side: THREE.DoubleSide }));
+  const water = add(new THREE.Mesh(new THREE.CircleGeometry(1.8, 28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x050807, roughness: 0.04, metalness: 0.7 })), false);
+  water.position.set(fxp, 0.42, fzp);
+  addFootprint(fxp - 2.05, fxp + 2.05, fzp - 2.05, fzp + 2.05);
+  outProp('o_fountain', fxp, fzp, 0, null);
+
+  // ---------------- the iron fence along the front, with a gate under an arch that names the house
+  const fz = cz(30), gx0 = cx(11) - S / 2, gx1 = cx(13) + S / 2, bars = [];
+  for (let x = X0 + 0.1; x < X1; x += 0.14) if (x < gx0 - 0.3 || x > gx1 + 0.3) bars.push(x);
+  const barIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.9, 0.03), ironMat, bars.length);
+  const tipIM = new THREE.InstancedMesh(new THREE.ConeGeometry(0.035, 0.16, 4), ironMat, bars.length);
+  bars.forEach((x, i) => { m4.makeTranslation(x, 0.95, fz); barIM.setMatrixAt(i, m4); m4.makeTranslation(x, 1.98, fz); tipIM.setMatrixAt(i, m4); });
+  barIM.castShadow = true; scene.add(barIM, tipIM);
+  const rails = [], pillars = [];
+  for (const [a, b] of [[X0, gx0 - 0.3], [gx1 + 0.3, X1]]) for (const y of [0.18, 1.72]) rails.push(box(b - a, 0.05, 0.05, (a + b) / 2, y, fz));
+  for (let x = X0 + 0.1; x < X1; x += 7.8) if (x < gx0 - 1 || x > gx1 + 1) pillars.push(box(0.5, 2.3, 0.5, x, 1.15, fz), box(0.66, 0.14, 0.66, x, 2.37, fz));
+  for (const x of [gx0 - 0.35, gx1 + 0.35]) pillars.push(box(0.8, 3.2, 0.8, x, 1.6, fz), box(1.0, 0.18, 1.0, x, 3.29, fz));
+  bake(rails, ironMat); bake(pillars, stoneMat);
+  addFootprint(gx0 - 0.75, gx0 + 0.05, fz - 0.4, fz + 0.4); addFootprint(gx1 - 0.05, gx1 + 0.75, fz - 0.4, fz + 0.4);
+  // the gate itself stands open, swung back against the drive
+  const leaf = [], lw = (gx1 - gx0) / 2;
+  for (const [hx, s] of [[gx0, 1], [gx1, -1]]) {
+    for (let t = 0.1; t < lw; t += 0.16) leaf.push(box(0.03, 2.1, 0.03, hx + s * 0.12, 1.05, fz - t), place(new THREE.ConeGeometry(0.035, 0.16, 4), hx + s * 0.12, 2.18, fz - t));
+    for (const y of [0.2, 1.1, 2.0]) leaf.push(box(0.05, 0.05, lw, hx + s * 0.12, y, fz - lw / 2));
+    addFootprint(hx + s * 0.12 - 0.12, hx + s * 0.12 + 0.12, fz - lw, fz - 0.1);
+  }
+  const arch = place(new THREE.TorusGeometry((gx1 - gx0) / 2 + 0.35, 0.05, 6, 36, Math.PI).scale(1, 0.32, 1), (gx0 + gx1) / 2, 3.38, fz);
+  leaf.push(arch, place(new THREE.TorusGeometry((gx1 - gx0) / 2 + 0.35, 0.04, 6, 36, Math.PI).scale(1, 0.22, 1), (gx0 + gx1) / 2, 3.38, fz));
+  bake(leaf, ironMat);
+  const sign = document.createElement('canvas'); sign.width = 512; sign.height = 96;
+  const sx = sign.getContext('2d'); sx.font = 'bold 64px Georgia, serif'; sx.textAlign = 'center'; sx.textBaseline = 'middle';
+  sx.fillStyle = '#121214'; sx.fillText('A S H G R O V E', 256, 50);
+  const signTex = new THREE.CanvasTexture(sign); signTex.colorSpace = THREE.SRGBColorSpace;
+  const signM = add(new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.64), new THREE.MeshStandardMaterial({ map: signTex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.5 })), false);
+  signM.position.set((gx0 + gx1) / 2, 3.72, fz);
+  outLantern(gx0 - 0.35, 3.6, fz, 12, 12); outLantern(gx1 + 0.35, 3.6, fz, 12, 12);
+  if (Q.props !== 'few') outProp('raven', gx1 + 0.35, fz, -0.6, null).position.y = 3.95;
+
+  // ---------------- hedges round the lawn and across the road, and barricades closing the street off
+  const hedgeCells = [];
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (ch(0, r, c) === 'H') hedgeCells.push([r, c]);
+  const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(S, 2.3, S), pbrMat('leafy_grass', 1, 1, { color: 0x3d5631 }), hedgeCells.length);
+  hedgeCells.forEach(([r, c], i) => { const hy = rnd(0.85, 1.15); m4.compose(v.set(cx(c), 1.15 * hy, cz(r)), q.identity(), new THREE.Vector3(1.02, hy, 1.02)); hedge.setMatrixAt(i, m4); });
+  hedge.castShadow = hedge.receiveShadow = true; scene.add(hedge);
+  const stripe = document.createElement('canvas'); stripe.width = 256; stripe.height = 32;
+  const st = stripe.getContext('2d');
+  for (let i = 0; i < 8; i++) { st.fillStyle = i % 2 ? '#e8e2d4' : '#a02218'; st.beginPath(); st.moveTo(i * 32, 32); st.lineTo(i * 32 + 16, 0); st.lineTo(i * 32 + 48, 0); st.lineTo(i * 32 + 32, 32); st.fill(); }
+  const stripeTex = new THREE.CanvasTexture(stripe); stripeTex.colorSpace = THREE.SRGBColorSpace;
+  const boards = [], legs = [];
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (const c of [0, COLS - 1]) {
+    if (ch(0, r, c) !== 'B') continue;
+    const x = cx(c), z = cz(r);
+    for (const y of [0.95, 0.55]) boards.push(box(0.06, 0.24, 2.3, x, y, z));
+    for (const s of [-1, 1]) for (const k of [-1, 1]) legs.push(box(0.06, 1.1, 0.06, x + k * 0.22, 0.55, z + s * 1.0, 0, 0, -k * 0.2));
+  }
+  bake(boards, new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.7 })); bake(legs, darkWood);
+
+  // ---------------- props from Sketchfab: dead trees, the scarecrow, your car, street lamps
+  outProp('o_deadtree', cx(5), cz(24), 0.4, [0.35, 0.35], 1.1);
+  outProp('o_deadtree', cx(24), cz(27), 2.1, [0.35, 0.35], 0.95);
+  outProp('o_deadtree', cx(3), cz(28), 4.0, [0.35, 0.35], 0.8);
+  const far = Q.props === 'few' ? [[6, 37.2], [70, 37]] : [[6, 37.2], [27, 37.5], [47, 37], [70, 37.4], [-8, 27], [88, 26]];
+  far.forEach(([x, r], i) => outProp('o_deadtree', x, cz(r), i * 1.7, null, rnd(0.9, 1.3)));
+  // the scarecrow: it never seems to be quite where it was, and it always ends up facing you
+  const scSpots = [[cx(21), cz(25)], [cx(25), cz(24)], [cx(19), cz(28)]];
+  const scg = outProp('o_scarecrow', ...scSpots[0], 0.3, null);
+  outdoor.scarecrow = { g: scg, spots: scSpots, i: 0, t: 6 };
+  // the car you came in, dead at the kerb with its bonnet still ticking
+  outProp('o_car', cx(6), cz(32) - 0.4, Math.PI / 2 + 0.06, null);
+  addFootprint(cx(6) - 2.6, cx(6) + 2.6, cz(32) - 1.45, cz(32) + 0.65);
+  for (const [c, r, dz] of [[3, 31, 0.9], [20, 31, 0.9], [11, 34, -0.9], [26, 34, -0.9]]) {
+    const x = cx(c), z = cz(r) + dz;
+    outProp('o_streetlamp', x, z, 0, [0.22, 0.22]);
+    outLantern(x, 3.62, z, 15, 16, 'bare');   // the model has its own lantern; this is the glow and the light
+  }
+
+  // ---------------- night sky: moonlight (outside only), a moon, and rain
+  outdoor.moon = new THREE.DirectionalLight(0x9fb2dc, 0);
+  outdoor.moon.position.set(XM + 40, 60, FRONT_Z + 90); outdoor.moon.target.position.set(XM, 0, FRONT_Z);
+  scene.add(outdoor.moon, outdoor.moon.target);
+  const mc = document.createElement('canvas'); mc.width = mc.height = 128;
+  const mx2 = mc.getContext('2d'), grd = mx2.createRadialGradient(64, 64, 10, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(235,240,255,1)'); grd.addColorStop(0.32, 'rgba(220,228,250,0.95)'); grd.addColorStop(0.38, 'rgba(160,180,230,0.25)'); grd.addColorStop(1, 'rgba(120,140,200,0)');
+  mx2.fillStyle = grd; mx2.fillRect(0, 0, 128, 128);
+  outdoor.moonSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), fog: false, depthWrite: false, transparent: true }));
+  outdoor.moonSpr.scale.setScalar(14); scene.add(outdoor.moonSpr);
+  const N = { low: 450, medium: 1000, high: 1600 }[GFX], rp = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) {
+    const x = rnd(-13, 13), y = rnd(0, 13), z = rnd(-13, 13);
+    rp.set([x, y, z, x + 0.03, y - 0.5, z], i * 6);
+  }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  outdoor.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x9aa8be, transparent: true, opacity: 0.3, depthWrite: false }));
+  outdoor.rain.frustumCulled = false; outdoor.rain.visible = false; scene.add(outdoor.rain);
+  outdoor.rainSpeed = Float32Array.from({ length: N }, () => rnd(11, 15));
+  outdoor.rainY = Float32Array.from({ length: N }, (_, i) => rp[i * 6 + 1]);
+
+  // the front doors are standing open when you arrive
+  exitDoor.halves.forEach((h, i) => { h.rotation.y = (i ? -1 : 1) * 1.6; });
+  exitDoor.locks.forEach(([a, b]) => { a.visible = b.visible = false; });
+}
+
+const FOG_IN = new THREE.Color(0x0b0908), FOG_OUT = new THREE.Color(0x121722), BG_IN = new THREE.Color(0x020202), BG_OUT = new THREE.Color(0x0b0f18);
+let stormFlash = 0;
+function updateOutdoors(dt) {
+  const o = P.f === 0 && !P.hidden ? clamp((P.pos.z - FRONT_Z + S) / S, 0, 1) : 0;
+  outdoor.o = o;
+  scene.fog.density = Q.fog + (Q.fogOut - Q.fog) * o;
+  scene.fog.color.copy(FOG_IN).lerp(FOG_OUT, o);
+  scene.background.copy(BG_IN).lerp(BG_OUT, o);
+  outdoor.moon.intensity = o * (0.55 + stormFlash * 5);
+  outdoor.moonSpr.position.set(camera.position.x - 34, camera.position.y + 38, camera.position.z + 62);
+  outdoor.moonSpr.visible = o > 0;
+  outdoor.warm.emissiveIntensity = 0.75 + Math.sin(time * 3.1) * 0.08 + Math.sin(time * 11.7) * 0.06;
+  if (sound.ready) sound.setOutdoor(o);
+  // rain falls around you, only on the outside of the house
+  const rain = outdoor.rain;
+  rain.visible = o > 0.02;
+  if (rain.visible) {
+    rain.position.set(camera.position.x, 0, camera.position.z);
+    const p = rain.geometry.attributes.position.array, sp = outdoor.rainSpeed, ry = outdoor.rainY, n = sp.length, lim = FRONT_Z - rain.position.z;
+    for (let i = 0; i < n; i++) {
+      let y = ry[i] - sp[i] * dt; if (y < 0) y += 13; ry[i] = y;
+      const j = i * 6, yy = p[j + 2] < lim ? -50 : y;   // never inside the house
+      p[j + 1] = yy; p[j + 4] = yy - 0.5;
+    }
+    rain.geometry.attributes.position.needsUpdate = true;
+  }
+  // the scarecrow moves when you aren't looking
+  const sc = outdoor.scarecrow;
+  if (sc && state === 'playing') {
+    const g = sc.g, dx = P.pos.x - g.position.x, dz = P.pos.z - g.position.z, d = Math.hypot(dx, dz);
+    camera.getWorldDirection(fwd);
+    const looking = P.f === 0 && (fwd.x * dx + fwd.z * dz) / (d || 1) < -0.35 && d < 40;
+    sc.t -= dt;
+    if (!looking && sc.t <= 0 && d > 5) {
+      sc.t = rnd(5, 11);
+      if (Math.random() < 0.4) { sc.i = (sc.i + 1) % sc.spots.length; g.position.set(sc.spots[sc.i][0], 0, sc.spots[sc.i][1]); }
+      g.rotation.y = Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z);
+    }
+  }
+  if (state !== 'playing') return;
+  // step inside and the doors slam shut behind you; once they're open again, run for the street
+  if (!front.trapped && P.f === 0 && P.pos.z < exitDoor.z - 1.2) slamFront();
+  if (front.escaped && P.f === 0 && P.pos.z > cz(31) - S / 2) win();
+}
+
+function slamFront(quiet = false) {
+  front.trapped = true; G[0][exitCell[1]][exitCell[2]] = 'E';
+  const chained = !(story.active && story.ch >= 5);
+  exitDoor.locks.forEach(([a, b]) => { a.visible = b.visible = chained; });
+  if (quiet) { exitDoor.halves.forEach(h => { h.rotation.y = 0; }); return; }
+  exitDoor.closing = true;
+  sound.bigDoor(); setTimeout(() => sound.locked(), 600);
+  toast('The doors slam shut behind you. Somewhere, a lock turns.', 3.5);
+  if (!story.active) setTimeout(() => state === 'playing' && toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5), 3800);
+  else storyCheck();
+}
+
+function openFront() {
+  if (front.escaped) return;
+  front.escaped = true; G[0][exitCell[1]][exitCell[2]] = 'e';
+  exitDoor.opening = true; exitDoor.closing = false;
+  exitDoor.locks.forEach(([a, b]) => { scene.remove(a); scene.remove(b); });
+  sound.locked(); setTimeout(() => sound.bigDoor(), 300);
+  makeNoise(exitDoor.x, exitDoor.z, 40, 'door', 0);   // she heard that
+  $('objective').textContent = '◆ RUN! Through the gate, to the street';
+  toast('The doors groan open. RUN! Out through the gate, to the street!', 4);
 }
 
 function buildGrandChandelier() {
@@ -875,7 +1243,7 @@ function updateProps(dt) {
     const near = state === 'playing' && L.f === p.f && Math.hypot(L.pos.x - p.x, L.pos.z - p.z) < 7;
     if (PROP_MODELS[p.name].rocks) {
       // rocking chairs and horses start rocking by themselves when she's close
-      p.rock += ((near ? 1 : 0) - p.rock) * Math.min(1, dt * 0.8);
+      p.rock += ((near || p.opt.always ? 1 : 0) - p.rock) * Math.min(1, dt * 0.8);
       p.inner.rotation.x = Math.sin(time * 2.4 + p.ph) * 0.14 * p.rock;
     }
     if (p.mixer) p.mixer.update(dt * (p.name === 'skeleton' ? 0.15 : 0.6));
@@ -903,7 +1271,7 @@ function decorate() {
   const stairIn = (f, x0, x1, z0, z1) => { for (let x = x0; x <= x1; x += 0.6) for (let z = z0; z <= z1; z += 0.6) if (stairAt(...cellOf(x, z))) return true; return false; };
   // a rug in the middle of each room
   ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
-    if (corridors.has(name) || name === SAFE_ROOM.room || name.startsWith('balcony')) return;
+    if (corridors.has(name) || name === SAFE_ROOM.room || name.startsWith('balcony') || r0 > HOUSE_ROW) return;   // no rugs on the lawn
     const w = Math.min((c1 - c0 + 1) * S - 1.6, 4.4), d = Math.min((r1 - r0 + 1) * S - 1.6, 3.2);
     if (w < 1.4 || d < 1.4) return;
     let x = cx((c0 + c1) / 2), z = cz((r0 + r1) / 2);
@@ -975,7 +1343,7 @@ function decorate() {
   }
   // rooms: a bookcase or two against a free wall
   ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
-    if (corridors.has(name) || /bath|chapel|balcony|kitchen|pantry/.test(name)) return;
+    if (corridors.has(name) || /bath|chapel|balcony|kitchen|pantry/.test(name) || r0 > HOUSE_ROW) return;
     let placed = 0;
     for (let r = r0; r <= r1 && placed < (name === 'library' || name === 'study' ? 3 : 1); r++) for (let c = c0; c <= c1 && placed < (name === 'library' || name === 'study' ? 3 : 1); c++) {
       if ((r === r0 || r === r1 || c === c0 || c === c1) && (r + c + i) % 3 === 0 && free(f, r, c)) { place(i % 3 === 2 ? 'console' : 'bookcase', f, r, c); placed++; }
@@ -1108,12 +1476,14 @@ function addPickup(kind, f, x, z, y = fy(f)) {
   }
   // something to throw right at the start
   addPickup('can', playerStart[0], cx(playerStart[2]) + 0.9, cz(playerStart[1]) + 0.3);
+  // a few coins in the long grass out front
+  for (const [r, c] of [[24, 2], [28, 26], [25, 16], [29, 7]]) addCoin(0, cx(c) + rnd(-0.6, 0.6), cz(r) + rnd(-0.6, 0.6));
 })();
 
 // distance culling: props far away are lost in the fog anyway, so don't draw them (big win on phones)
 const CULL_DIST = Q.cull;
 const cullables = scene.children.filter(o => {
-  if (o === camera || o.isLight || o.isInstancedMesh) return false;
+  if (o === camera || o.isLight || o.isInstancedMesh || o.userData.noCull) return false;
   if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius > 6) return false; }
   return true;
 });
@@ -1149,7 +1519,10 @@ function stairBoxes(f, r, c) {
 function cellBoxes(f, r, c) {
   if (stairAt(r, c)) return stairBoxes(f, r, c);
   const t = ch(f, r, c), x = cx(c), z = cz(r), h = S / 2;
-  if (t === '#' || t === 'E') return [[x - h, x + h, z - h, z + h]];
+  if (t === '#' || t === 'E' || t === 'H' || t === 'B') return [[x - h, x + h, z - h, z + h]];
+  if (t === 'e') return [[x - h, x - 1.0, z - h, z + h], [x + 1.0, x + h, z - h, z + h]];   // the open doorway: just the jambs
+  if (t === '|') return [[x - h, x + h, z - 0.14, z + 0.14]];                                  // iron railings
+  if (t === 'Z') return [[x - 1.55, x + 1.55, z - h, z + 0.55]];                                 // the corner tower
   if (t === 'W') { const w = wardrobes.get(key(f, r, c)), hw = w.hw || 0.78, hd = w.hd || 0.45; return w.dr ? [[w.x - hw, w.x + hw, w.z - hd, w.z + hd]] : [[w.x - hd, w.x + hd, w.z - hw, w.z + hw]]; }
   if (t === 'T') return [[x - 0.98, x + 0.98, z - 0.63, z + 0.63]];
   const fu = furniture.get(key(f, r, c)); if (fu) return fu;
@@ -1181,7 +1554,7 @@ function resolve(pos, rad, f) {
 function blocksSight(f, r, c) {
   if (stairAt(r, c)) return false;
   const t = ch(f, r, c);
-  if (t === '#' || t === 'E' || t === 'W') return true;
+  if (t === '#' || t === 'E' || t === 'W' || t === 'H' || t === 'Z') return true;
   if (t === 'D') return !doors.get(key(f, r, c)).open;
   return false;
 }
@@ -1198,7 +1571,8 @@ function los(f, ax, az, bx, bz) {
 function ladyPassable(f, r, c) {
   if (safeDoor && safeDoor.barred && safeDoor.f === f && safeDoor.r === r && safeDoor.c === c) return false;   // bolted from inside
   const t = ch(f, r, c);
-  if (t === '#' || t === 'W' || t === 'E') return false;
+  if (t === '#' || t === 'W' || t === 'E' || t === 'H' || t === '|' || t === 'B' || t === 'Z') return false;
+  if ((t === 'e' || OUTDOOR.includes(t)) && !front.escaped) return false;   // she stays in the house until the doors are open again
   if (f > 0 && stairAt(r, c)) return false;
   return true;
 }
@@ -1240,7 +1614,7 @@ const nodeAt = (x, z, f) => { const [r, c] = cellOf(x, z); return [stairAt(r, c)
 // ============================================================ player
 const P = {
   pos: new THREE.Vector3(cx(playerStart[2]), 0, cz(playerStart[1])), f: playerStart[0], y: fy(playerStart[0]),
-  yaw: Math.PI, pitch: 0, crouch: false, stamina: 1, eye: 1.65, bob: 0,
+  yaw: 0, pitch: 0, crouch: false, stamina: 1, eye: 1.65, bob: 0,
   stepAcc: 0, cell: -1, light: true, hidden: null, keys: 0, noise: 0,
   battery: 1, batteryWarned: false, holding: null, lean: 0, leanOff: 0,
   freeHints: 1, hintT: 0, charm: false, quiet: 1, stamDrain: 0.22, stamRegen: 1, batLife: 170,
@@ -1413,12 +1787,16 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keysDown.delete(e.code); if (e.code === 'KeyE') useRelease(); });
 addEventListener('contextmenu', e => e.preventDefault());
+// FPS mouse look. With pointer lock the cursor is hidden and you can turn forever; if the browser
+// refuses the lock (embedded previews, before a click), moving the mouse still turns the camera.
 addEventListener('mousemove', e => {
-  if (state !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
+  if (state !== 'playing' || isTouch) return;
+  if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;   // ignore the jump some browsers report on lock
   look(e.movementX * 0.0022, e.movementY * 0.0022);
 });
 addEventListener('mousedown', e => {
-  if (state !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
+  if (state !== 'playing') return;
+  if (document.pointerLockElement !== renderer.domElement) { if (e.target === renderer.domElement) lockPointer(); return; }
   if (e.button === 0) usePress();
   if (e.button === 2) throwItem();
 });
@@ -1495,8 +1873,11 @@ function startGame(mode) {
   storm.next = 6;
   applyLoadout();
   voices.prime();
+  if (mode === 'story' && (save.storyCh || 1) > 1) {   // a later chapter: you're already inside, and the doors are shut
+    P.pos.set(cx(foyerStart[2]), 0, cz(foyerStart[1])); P.yaw = Math.PI; slamFront(true);
+  }
   if (mode === 'story') { beginStory(save.storyCh || 1); return; }
-  toast('Find 3 keys, on both floors, to unlock the front door. Stay quiet…', 5);
+  toast('Your car died at the gate of the old Ashgrove house. The front doors are open…', 5);
   setTimeout(() => state === 'playing' && sound.hum(), 4000);
 }
 $('startBtn').addEventListener('click', () => startGame('endless'));
@@ -1660,13 +2041,14 @@ function interact() {
       toast(`You picked up a ${ITEM_NAMES[pk.kind]}. ${isTouch ? 'Tap THROW' : 'Press G or right-click'} to throw it and lure her away.`, 3.5);
     }
   } else if (f.type === 'exit') {
+    if (!front.trapped || front.escaped) return;   // standing open
     if (story.active) {
-      if (story.ch >= 5 && !story.ended) win();
+      if (story.ch >= 5 && !story.ended) openFront();
       else { sound.locked(); toast('The doors will not open. Not yet.', 2.5); }
       return;
     }
     if (P.keys < KEYS_NEEDED) { sound.locked(); makeNoise(exitDoor.x, exitDoor.z, 6, 'door', 0); toast(`Locked tight. ${KEYS_NEEDED - P.keys} padlock${KEYS_NEEDED - P.keys > 1 ? 's' : ''} remain.`, 3); }
-    else win();
+    else openFront();
   }
 }
 
@@ -1693,7 +2075,7 @@ function solidAt(f, x, z, y) {
   if (stairAt(r, c)) return false;
   const t = ch(f, r, c), boxes = cellBoxes(f, r, c);
   if (!boxes.length) return false;
-  const h = '#ED'.includes(t) ? 99 : t === 'W' ? 2.3 : 1.1;
+  const h = '#EDeHZ'.includes(t) ? 99 : t === 'W' ? 2.3 : t === '|' ? 1.9 : 1.1;
   if (y - fy(f) > h) return false;
   return boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
 }
@@ -1879,7 +2261,7 @@ function storyCheck() {
   const u = s.until;
   const done = u.type === 'note' ? story.notes.has(u.id) : u.type === 'item' ? story.items.has(u.id)
     : u.type === 'notes' ? u.ids.every(i => story.notes.has(i)) : u.type === 'room' ? story.room === u.room
-    : u.type === 'time' ? story.t >= u.t : false;
+    : u.type === 'time' ? story.t >= u.t : u.type === 'inside' ? front.trapped : false;
   if (!done) { setObjective(); return; }
   story.step++; story.t = 0;
   const next = STEPS[story.step];
@@ -2542,14 +2924,12 @@ function caught() {
   }, 1900);
 }
 
+// you made it out through the gate
 function win() {
-  state = 'won'; exitDoor.opening = true;
+  if (state === 'won') return;
+  state = 'won';
   const bonus = 30 + Math.max(0, 20 - Math.floor((time - startTime) / 30));   // faster escapes pay more
   addCoins(bonus); $('wonCoins').textContent = bonus;
-  exitDoor.locks.forEach(([a, b]) => { scene.remove(a); scene.remove(b); });
-  sound.locked(); setTimeout(() => sound.bigDoor(), 300);
-  const out = new THREE.PointLight(0xbfd4ff, 0, 30, 1); out.position.set(exitDoor.x, 1.6, exitDoor.z - 0.6); scene.add(out);
-  exitDoor.light = out;
   if (document.pointerLockElement) document.exitPointerLock();
   if (story.active) { showEnding('alone', 2600); return; }
   setTimeout(() => {
@@ -2628,6 +3008,7 @@ function updatePlayer(dt) {
     else if (running) { sound.footstep(0.6 * P.quiet); makeNoise(P.pos.x, P.pos.z, (onStairs ? 17 : 15) * (P.quiet < 1 ? 0.75 : 1)); }
     else { sound.footstep(0.28 * P.quiet); makeNoise(P.pos.x, P.pos.z, 5 * P.quiet); }
     if (onStairs && !P.crouch && Math.random() < 0.3) { sound.creak(0.25); makeNoise(P.pos.x, P.pos.z, 8); }
+    if (cell === ':' || cell === 'G') sound.crunch(P.crouch ? 0.05 : running ? 0.3 : 0.16);   // gravel underfoot
   }
   const k = key(P.f, r, c);
   if (k !== P.cell) {
@@ -2774,10 +3155,8 @@ function updateWorld(dt) {
     flashlight.intensity = flick ? rnd(0, base * 0.4) : base;
     flashlight.distance = 16 + 14 * bat;
   }
-  if (exitDoor.opening) {
-    exitDoor.halves.forEach((h, i) => { h.rotation.y += ((i ? -1 : 1) * 1.6 - h.rotation.y) * dt * 1.2; });
-    exitDoor.light.intensity = Math.min(60, exitDoor.light.intensity + dt * 30);
-  }
+  if (exitDoor.opening) exitDoor.halves.forEach((h, i) => { h.rotation.y += ((i ? -1 : 1) * 1.6 - h.rotation.y) * dt * 1.2; });
+  if (exitDoor.closing) exitDoor.halves.forEach(h => { h.rotation.y *= Math.max(0, 1 - dt * 16); });
   // the storm outside: lightning through the windows, thunder a moment later
   storm.next -= dt;
   if (storm.next <= 0) { storm.next = rnd(18, 45); storm.t = 0; if (sound.ready) sound.thunder(rnd(0.6, 2.2), rnd(0.5, 0.9)); }
@@ -2789,6 +3168,7 @@ function updateWorld(dt) {
     if (t > 0.7) storm.t = -1;
   }
   hemi.intensity = HEMI + flash * 2.5;
+  stormFlash = flash;
   windowMat.emissiveIntensity = 0.25 + flash * 8;
 }
 
@@ -2893,7 +3273,7 @@ function exploreAround() {
   }
 }
 
-const MM_COL = { '#': '#5a1c18', W: '#2c4a66', T: '#4a3020', p: '#4a2a55', r: '#9a7a2a', m: '#a0507a', c: '#5a4220', a: '#7a8088', j: '#2a2a2a' };
+const MM_COL = { ',': '#1e2a1a', ':': '#4a4438', '-': '#38383a', '~': '#1c1c20', '|': '#70707a', G: '#9a7a40', H: '#14301a', B: '#8a3a20', Z: '#5a1c18', e: '#6b4a2e', '#': '#5a1c18', W: '#2c4a66', T: '#4a3020', p: '#4a2a55', r: '#9a7a2a', m: '#a0507a', c: '#5a4220', a: '#7a8088', j: '#2a2a2a' };
 function drawMinimap() {
   if (mm.classList.contains('off')) return;
   const k = MM_CELL, f = P.hidden ? P.hidden.w.f : P.f, ex = explored[f];
@@ -3017,14 +3397,15 @@ function loop() {
     deadT += dt;
     camera.position.x += (Math.random() - 0.5) * 0.04; camera.position.y += (Math.random() - 0.5) * 0.04;
   } else if (state === 'won') {
-    const tx = exitDoor.x, tz = exitDoor.z - 0.9;
-    P.pos.x += (tx - P.pos.x) * dt * 0.6; P.pos.z += (tz - P.pos.z) * dt * 0.6;
+    // backing away down the street, turning to look up at the house one last time
+    P.pos.z = Math.min(P.pos.z + dt * 0.7, cz(33));
     camera.position.set(P.pos.x, 1.6, P.pos.z);
-    const dy = ((Math.PI - P.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    P.yaw += dy * dt * 2; P.pitch *= 0.95;
+    const dy = ((0 - P.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    P.yaw += dy * dt * 1.5; P.pitch += (0.14 - P.pitch) * dt;
     camera.rotation.set(P.pitch, P.yaw, 0);
   }
   updateWorld(dt);
+  updateOutdoors(dt);
   render3dLady(dt);
   updateAudio(dt);
   if (state !== 'menu') updateHud(dt);
@@ -3035,4 +3416,4 @@ loop();
 
 // debug hook for testing
 window.__game = { renderer, GFX, Q, roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
-  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); updateRoamers(dt); } updateWorld(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); updateRoamers(dt); } updateWorld(dt); updateOutdoors(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };

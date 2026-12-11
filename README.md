@@ -98,13 +98,19 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - [Old Fantasy Potions](https://sketchfab.com/3d-models/0b0ffbbb5c454bb7879c6f476d3c009b) by Muko_Art
   - [Halloween Pumpkin - low poly](https://sketchfab.com/3d-models/b0aef49e4b7e400c91cac3aa252c2dc4) by KarolinaRenkiewicz
   - [Ghost Raven](https://sketchfab.com/3d-models/0a5014dc066548f7b746ccfdbb4f2d9a) by ASanches
+  - [Old Fountain](https://sketchfab.com/3d-models/445636df8145409bb60a0077a5c628d3) by lpfeffer
+  - [Stone Fountain](https://sketchfab.com/3d-models/4b2c7079d1e849c6b0821293b1cf6121) by Ro_mulus
+  - [Scarecrow](https://sketchfab.com/3d-models/38b41b2deeb24b1d877c2551526d5654) by ahmagh2e
+  - [Dead Tree](https://sketchfab.com/3d-models/33ccce6111604656a4b5709483670ec3) by MaX3Dd
+  - [Abandoned Car - Hudson Hornet](https://sketchfab.com/3d-models/3a15481d9da9486a8f8e3b5165b66e2d) by roh3d
+  - [Victorian street lamp](https://sketchfab.com/3d-models/4a53d586dadb499bb785daf868566667) by pgonarg
   - [Spider](https://sketchfab.com/3d-models/7dd188c614044bcab9a64c25a0f186b3) by iamlookingforthebathroom
   - [Creepy Girl](https://sketchfab.com/3d-models/a53c3a6398a34a5186bce4803ee8eef0) by malgorzatariot
   - [Plague Doctor](https://sketchfab.com/3d-models/41f7a1dfd6984135b876f334908e3ca4) by BeardenInc
   - [Animated Injured Zombie Crawling Loop](https://sketchfab.com/3d-models/92e32f2303fa4a339590c243fd6c505a) by LasquetiSpice
   - [Faceless_horror](https://sketchfab.com/3d-models/d0c3c5338db44c07918667863c3cf86c) by THEKICK34
 - Paintings (public domain, via Wikimedia Commons): Francisco Goya, *Saturn Devouring His Son* and *Witches' Sabbath*; Henry Fuseli, *The Nightmare*; Arnold Böcklin, *Isle of the Dead*.
-- Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi and Rico Cilliers.
+- Photo textures (wallpaper, herringbone parquet, ceiling, dark wood, wood panelling, and outside: grass, gravel, asphalt, brick and roof slates) from [Poly Haven](https://polyhaven.com), licensed CC0. Artists: Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Dario Barresi, Rico Cilliers and others.
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 To use a different model, replace the `.glb` in `assets/` and update `LADY_MODEL` in `js/main.js`. The game scales it to about 1.9 m and plays its first animation clip. Only use models whose licence allows it, and credit the author.

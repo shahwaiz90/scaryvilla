@@ -7,7 +7,7 @@
 export const CHAPTERS = {
   1: {
     title: 'Arrival',
-    text: 'The solicitor said the house was yours now. Mother had died here, alone, and no one else would take it.\n\nTwenty years since you last stood in this foyer. The night Lily disappeared, the night Father packed the car in the rain.\n\nThe front door has locked itself behind you.',
+    text: 'The solicitor said the house was yours now. Mother had died here, alone, and no one else would take it.\n\nTwenty years since you last walked up this drive. The night Lily disappeared, the night Father packed the car in the rain.\n\nYour car died at the gate. The front doors of the house are standing open, as if someone is expecting you.',
   },
   2: {
     title: 'The Nursery',
@@ -29,7 +29,9 @@ export const CHAPTERS = {
 
 // The story is a list of steps; each waits for something to happen.
 //   note: read a document · item: pick something up · room: walk into a room · time: wait · end: an ending
+//   inside: step through the front doors (they slam behind you)
 export const STEPS = [
+  { ch: 1, obj: 'Walk up to the house', until: { type: 'inside' } },
   { ch: 1, obj: 'Look around the foyer', until: { type: 'time', t: 7 } },
   { ch: 1, obj: 'Find the solicitor\'s letter in the library', until: { type: 'note', id: 'solicitor' } },
   { ch: 2, obj: 'Find the nursery key in the study', until: { type: 'item', id: 'nkey' } },

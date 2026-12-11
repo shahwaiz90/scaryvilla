@@ -104,11 +104,20 @@ export class Sound {
     // rain on the windows
     const rn = this.noise(), rhp = this._filt('highpass', 1200), rlp = this._filt('lowpass', 7000), rg = this._gain(0.022);
     rn.connect(rhp); rhp.connect(rlp); rlp.connect(rg); rg.connect(this.dry); rn.start(0, 0.7);
+    this.rainG = rg; this.rainLP = rlp;
     // tension pad (gain driven by lady proximity)
     this.tension = this._gain(0);
     const tl = this._filt('lowpass', 2000);
     [880, 932, 1245].forEach(f => { const o = this._osc('sine', f); o.connect(tl); o.start(); });
     tl.connect(this.tension); this.tension.connect(this.dry);
+  }
+
+  // outside, the rain is loud and close instead of muffled behind glass (o: 0 inside .. 1 outside)
+  setOutdoor(o) {
+    if (!this.ready || !this.rainG || Math.abs((this._out ?? -1) - o) < 0.02) return;
+    this._out = o;
+    this.rainG.gain.setTargetAtTime(0.022 + o * 0.075, this.now, 0.3);
+    this.rainLP.frequency.setTargetAtTime(7000 + o * 5000, this.now, 0.3);
   }
 
   setTension(v) { if (this.ready) this.tension.gain.setTargetAtTime(v * 0.035, this.now, 0.4); }
