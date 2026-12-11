@@ -459,7 +459,7 @@ function addFootprint(x0, x1, z0, z1, f = 0) {
 }
 // a Sketchfab model standing outside; foot = [half width, half depth] of what blocks you
 function outProp(name, x, z, yaw = 0, foot = null, scale = 1) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.scale.setScalar(scale); scene.add(g);
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.scale.setScalar(scale); g.userData.noCull = true; scene.add(g);
   if (foot) addFootprint(x - foot[0], x + foot[0], z - foot[1], z + foot[1]);
   loadProp(name).then(gltf => g.add(makeProp(name, gltf).holder)).catch(err => console.warn('prop failed', name, err));
   return g;
@@ -862,11 +862,133 @@ function buildOutdoors() {
 
   // ---------------- props from Sketchfab: dead trees on the lawn, the scarecrow
   outProp('o_deadtree', cx(5), cz(24), 0.4, [0.35, 0.35], 1.1);
-  outProp('o_deadtree', cx(24), cz(27), 2.1, [0.35, 0.35], 0.95);
+  outProp('o_deadtree', cx(22), cz(26) + 0.6, 2.1, [0.35, 0.35], 0.95);
   // the scarecrow: it never seems to be quite where it was, and it always ends up facing you
-  const scSpots = [[cx(21), cz(25)], [cx(25), cz(24)], [cx(19), cz(28)]];
+  const scSpots = [[cx(5), cz(27)], [cx(8), cz(25)], [cx(3), cz(26) + 0.5]];
   const scg = outProp('o_scarecrow', ...scSpots[0], 0.3, null);
   outdoor.scarecrow = { g: scg, spots: scSpots, i: 0, t: 6 };
+
+  // ================ the family graveyard: railed off east of the drive, the Ashgrove mausoleum against the hedge
+  // A path runs from the gate in the west railing (row 27) straight to the mausoleum door.
+  const gyW = cx(18) - S / 2 + 0.2, gyN = cz(25) - S / 2 + 0.2, gyE = cx(30) - S / 2, gyS = cz(30) - 0.2;
+  const pathZ = cz(27), mzX = gyE - 1.5;   // mausoleum centre x
+  // low iron railings with spear tips, and stone posts at the corners and the gate
+  const rBars = [], rTips = [], rPosts = [];
+  const railing = (xa, za, xb, zb) => {
+    const len = Math.hypot(xb - xa, zb - za), n = Math.floor(len / 0.16), ang = Math.atan2(xb - xa, zb - za);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = xa + (xb - xa) * t, z = za + (zb - za) * t, lean = Math.random() < 0.06 ? rnd(-0.18, 0.18) : 0;
+      rBars.push(box(0.025, 1.2, 0.025, x, 0.6, z, lean, 0, lean * 0.5));
+      rTips.push(place(new THREE.ConeGeometry(0.035, 0.12, 4), x + Math.sin(lean * 0.5) * -0.6, 1.25, z + Math.sin(lean) * 0.6));
+    }
+    for (const y of [0.25, 1.08]) rBars.push(place(new THREE.BoxGeometry(0.03, 0.04, len), (xa + xb) / 2, y, (za + zb) / 2, 0, ang, 0));
+    addFootprint(Math.min(xa, xb) - 0.08, Math.max(xa, xb) + 0.08, Math.min(za, zb) - 0.08, Math.max(za, zb) + 0.08);
+  };
+  railing(gyW, gyN, gyE, gyN);
+  railing(gyW, gyN, gyW, pathZ - 1.0);
+  railing(gyW, pathZ + 1.0, gyW, gyS);
+  for (const [x, z] of [[gyW, gyN], [gyE - 0.2, gyN], [gyW, pathZ - 1.0], [gyW, pathZ + 1.0], [gyW, gyS]]) {
+    rPosts.push(box(0.34, 1.45, 0.34, x, 0.72, z), box(0.42, 0.1, 0.42, x, 1.5, z));
+    addFootprint(x - 0.2, x + 0.2, z - 0.2, z + 0.2);
+  }
+  const oldStone = new THREE.MeshStandardMaterial({ color: 0x5c5850, roughness: 0.95 });   // mossy, darker than the house stone
+  bake(rBars, ironMat); bake(rTips, ironMat, false); bake(rPosts, oldStone);
+  // the gate: one leaf hanging open on a broken hinge, the other half shut
+  for (const [hz, sgn, open] of [[pathZ - 1.0, 1, 1.9], [pathZ + 1.0, -1, 0.35]]) {
+    const g = new THREE.Group(); g.position.set(gyW, 0, hz); g.rotation.y = open * sgn; grp.add(g);
+    const parts = [];
+    for (let i = 1; i <= 6; i++) parts.push(box(0.025, 1.1, 0.025, 0, 0.62, sgn * i * 0.15));
+    for (const y of [0.25, 1.05]) parts.push(box(0.03, 0.04, 0.95, 0, y, sgn * 0.5));
+    g.add(new THREE.Mesh(mergeGeometries(parts), ironMat));
+    if (open < 1) addFootprint(gyW - 0.1, gyW + 0.1, Math.min(hz, hz + sgn * 0.6), Math.max(hz, hz + sgn * 0.6));
+  }
+  // a worn path of flagstones from the gate to the mausoleum door
+  const flags = [];
+  for (let x = gyW + 0.6; x < mzX - 1.6; x += 0.75) if (Math.random() > 0.12) flags.push(box(rnd(0.55, 0.68), 0.05, rnd(0.8, 1.2), x, 0.02, pathZ + rnd(-0.12, 0.12), 0, rnd(-0.1, 0.1), 0));
+  bake(flags, oldStone, false);
+
+  // the mausoleum, and a lantern on its step that someone keeps lit
+  outProp('o_mausoleum', mzX, pathZ, 0, [1.45, 2.15]);
+  outLantern(mzX - 1.75, 0.18, pathZ + 0.9, 8, 9);
+  // the graves: rows either side of the path, earth mounds and slabs, headstones from two Sketchfab packs
+  const soil = new THREE.MeshStandardMaterial({ color: 0x18130e, roughness: 1 });
+  const mounds = [], slabs = [], spots = [];
+  const graveRow = (zHead, dir, skip) => {   // dir +1: the grave runs south of its headstone, -1: north
+    for (let x = gyW + 1.0; x < mzX - 3.2; x += rnd(1.75, 2.1)) {
+      if (skip(x)) continue;
+      const xx = x + rnd(-0.12, 0.12), mz = zHead + dir * 1.05;
+      if (Math.random() < 0.3) slabs.push(box(0.9, 0.12, 1.8, xx, 0.06, mz, rnd(-0.03, 0.03), rnd(-0.05, 0.05), rnd(-0.04, 0.04)));
+      else mounds.push(place(new THREE.SphereGeometry(1, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.45, rnd(0.14, 0.24), 0.92), xx, 0, mz));
+      spots.push([xx, zHead, dir > 0 ? 0 : Math.PI]);
+      addFootprint(xx - 0.3, xx + 0.3, zHead - 0.15, zHead + 0.15);
+    }
+  };
+  graveRow(gyN + 0.7, 1, () => false);
+  graveRow(pathZ + 3.1, -1, x => Math.abs(x - cx(20)) < 1.3);          // room for Lily's open grave
+  graveRow(pathZ + 5.9, -1, x => Math.abs(x - cx(26)) < 1);
+  bake(mounds, soil); bake(slabs, oldStone);
+
+  // three graves that matter, close to the path: the family
+  const inscribed = (x, z, ry, lines, h = 1.0) => {
+    const w = 0.72, sh = new THREE.Shape();   // a round-topped stone, cut as a profile and given its thickness
+    sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); sh.lineTo(-w / 2, 0);
+    const slabG = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.08);
+    slabG.deleteAttribute('uv'); const parts = [slabG.toNonIndexed(), box(w + 0.16, 0.12, 0.3, 0, 0.06, 0).toNonIndexed()];
+    parts.forEach(pg => pg.deleteAttribute('uv'));
+    const stone = new THREE.Mesh(mergeGeometries(parts), oldStone);
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 360;
+    const g2 = cv.getContext('2d'); g2.fillStyle = 'rgba(18,15,12,0.95)'; g2.textAlign = 'center';
+    lines.forEach(([t, size], i) => { g2.font = `bold ${size}px Georgia, serif`; g2.fillText(t, 128, 60 + i * (300 / lines.length)); });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.86 * 256 / 360, h * 0.86), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, roughness: 1 }));
+    face.position.set(0, h * 0.5, 0.09);
+    const gg = new THREE.Group(); gg.add(stone, face); gg.position.set(x, 0, z); gg.rotation.set(rnd(-0.04, 0.04), ry, rnd(-0.05, 0.05)); grp.add(gg);
+    addFootprint(x - 0.45, x + 0.45, z - 0.2, z + 0.2);
+    return gg;
+  };
+  // Mother: the newest grave, the earth still raw, a candle and dead flowers
+  const mgX = mzX - 4.4, mgZ = pathZ - 1.5;
+  inscribed(mgX, mgZ - 1.9, 0, [['MARGARET', 34], ['ASHGROVE', 34], ['', 10], ['BELOVED MOTHER', 20], ['', 10], ['SHE NEVER', 22], ['STOPPED COUNTING', 22]], 1.15);
+  bake([place(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.55, 0.38, 1.0), mgX, 0, mgZ - 0.85)], new THREE.MeshStandardMaterial({ color: 0x22180f, roughness: 1 }));
+  const petals = [];
+  for (let i = 0; i < 14; i++) petals.push(place(new THREE.SphereGeometry(0.045, 5, 3), mgX + rnd(-0.25, 0.25), 0.36 + rnd(-0.05, 0.05), mgZ - 1.4 + rnd(-0.2, 0.2)));
+  bake(petals, new THREE.MeshStandardMaterial({ color: 0x4a1a1e, roughness: 0.9 }), false);
+  outLantern(mgX + 0.3, 0.2, mgZ - 1.6, 5, 5, 'bare');
+  // Father: off to one side, the stone already leaning
+  inscribed(mzX - 7.6, pathZ - 3.4, 0, [['EDMUND', 34], ['ASHGROVE', 34], ['', 20], ['', 20], ['HE KNEW', 26]], 1.05).rotation.z = 0.14;
+  // Lily: a small stone, and a grave dug and left open. Mother never put anything in it.
+  const lgX = cx(20), lgZ = pathZ + 3.1;
+  inscribed(lgX, lgZ, Math.PI, [['LILY', 40], ['ASHGROVE', 30], ['AGED 6', 22], ['', 8], ['COME OUT,', 22], ['COME OUT,', 22], ['WHEREVER', 22], ['YOU ARE', 22]], 0.8);
+  const pit = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.55).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x030202 }));
+  pit.position.set(lgX, 0.015, lgZ - 1.05); grp.add(pit);
+  const rim = [box(0.95, 0.07, 0.1, lgX, 0.03, lgZ - 0.22), box(0.95, 0.07, 0.1, lgX, 0.03, lgZ - 1.88), box(0.1, 0.07, 1.7, lgX - 0.45, 0.03, lgZ - 1.05), box(0.1, 0.07, 1.7, lgX + 0.45, 0.03, lgZ - 1.05),
+    place(new THREE.SphereGeometry(1, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.55, 0.5, 0.9), lgX + 1.05, 0, lgZ - 1.0)];
+  bake(rim, soil);
+  bake([box(0.04, 1.0, 0.04, lgX + 1.0, 0.75, lgZ - 1.2, 0.2, 0, -0.25), box(0.22, 0.28, 0.02, lgX + 0.93, 0.2, lgZ - 1.3, 0.2, 0, -0.25)], darkWood);
+  addFootprint(lgX - 0.5, lgX + 1.5, lgZ - 1.95, lgZ - 0.15);
+  outdoor.lilyGrave = { x: lgX, z: lgZ - 1.05, done: false };
+
+  // headstones and angels come from Sketchfab packs; each kind is one instanced mesh
+  Promise.all([loadProp('o_graves'), loadProp('o_rip'), loadProp('o_angels')]).then(([gp, rp, ap]) => {
+    const kids = gl => { let r = gl.scene; while (r.children.length === 1 && !r.children[0].isMesh) r = r.children[0]; return r.children; };
+    const gk = kids(gp), stones = [
+      [plantKit(gk[0], 1.1), 3], [plantKit(gk[1], 1.0), 3], [plantKit(gk[2], 1.6), 2], [plantKit(gk[3], 0.8), 3], [plantKit(gk[4], 1.9), 1], [plantKit(rp.scene, 1.05), 3],
+    ];
+    const total = stones.reduce((a, s) => a + s[1], 0), lists = stones.map(() => []);
+    for (const [x, z, ry] of spots) {
+      let k = Math.random() * total, i = 0; while ((k -= stones[i][1]) > 0) i++;
+      const lean = Math.random() < 0.35 ? rnd(0.06, 0.2) * (Math.random() < 0.5 ? -1 : 1) : 0;
+      lists[i].push([x, z, ry + rnd(-0.12, 0.12), rnd(0.9, 1.1), lean]);
+    }
+    stones.forEach(([kit], i) => plantInstances(kit, lists[i]));
+    // two angels either side of the mausoleum door, one weeping by the gate
+    const ak = kids(ap), angels = [];
+    const angel = (kit, x, z, ry) => { angels.push({ x, z, ry, meshes: plantInstances(kit, [[x, z, ry, 1, 0]]) }); addFootprint(x - 0.35, x + 0.35, z - 0.35, z + 0.35); };
+    angel(plantKit(ak[1], 2.3), mzX - 2.0, pathZ - 1.7, -Math.PI / 2);
+    angel(plantKit(ak[2], 2.2), mzX - 2.0, pathZ + 1.7, -Math.PI / 2);
+    angel(plantKit(ak[0], 2.2), gyW + 1.1, gyN + 1.2, 0.6);
+    outdoor.angels = angels;   // they turn to face you, later
+  }).catch(err => console.warn('graveyard failed', err));
+
   buildJungle(XM, X0, X1);
 
   // ---------------- night sky: moonlight (outside only), a moon, and rain
@@ -938,13 +1060,15 @@ function jungleFog(sh) {
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-fogD * fogD));
   #endif`);
 }
-function plantInstances(parts, list) {   // list of [x, z, yaw, scale, tilt]
-  if (!list.length) return;
+function plantInstances(parts, list) {   // list of [x, z, yaw, scale, tilt]; returns the meshes
+  const made = [];
+  if (!list.length) return made;
   for (const { g, m } of parts) {
     const im = new THREE.InstancedMesh(g, m, list.length), mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), vv = new THREE.Vector3(), ss = new THREE.Vector3();
     list.forEach(([x, z, yaw, s, tilt = 0], i) => { mm.compose(vv.set(x, -0.05, z), qq.setFromEuler(ee.set(tilt, yaw, tilt * 0.4, 'YXZ')), ss.setScalar(s)); im.setMatrixAt(i, mm); });
-    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.noCull = true; scene.add(im);
+    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.noCull = true; scene.add(im); made.push(im);
   }
+  return made;
 }
 function buildJungle(XM, X0, X1) {
   const many = { low: 0.3, medium: 0.7, high: 1 }[GFX];
@@ -996,6 +1120,7 @@ function buildJungle(XM, X0, X1) {
 
 const FOG_IN = new THREE.Color(0x0b0908), FOG_OUT = new THREE.Color(0x182030), BG_IN = new THREE.Color(0x020202), BG_OUT = new THREE.Color(0x182030);
 let stormFlash = 0;
+const m4b = new THREE.Matrix4(), v3b = new THREE.Vector3(), q4b = new THREE.Quaternion(), e3b = new THREE.Euler(), s3b = new THREE.Vector3();
 function updateOutdoors(dt) {
   const o = P.f === 0 && !P.hidden ? clamp((P.pos.z - FRONT_Z + S) / S, 0, 1) : 0;
   outdoor.o = o;
@@ -1045,6 +1170,20 @@ function updateOutdoors(dt) {
       p[j + 1] = yy; p[j + 4] = yy - 0.5;
     }
     rain.geometry.attributes.position.needsUpdate = true;
+  }
+  // Lily's open grave: stand over it and a child starts counting, a bell tolls somewhere, and the angels turn round
+  const lg = outdoor.lilyGrave;
+  if (lg && !lg.done && state === 'playing' && Math.hypot(P.pos.x - lg.x, P.pos.z - lg.z) < 2.3) {
+    lg.done = true;
+    const said = voices.enabled && voices.say([['child', 'Count with me…'], ['child', '…ninety-eight… ninety-nine…']], { volume: 0.8, where: 'from the grave', x: lg.x, y: -0.5, z: lg.z, onLine: (t, label, w) => showSub(t, label, w) });
+    if (!said && sound.ready) sound.whisper(sound.fx, 0.6);
+    if (sound.ready) setTimeout(() => sound.bell(sound.fx, 0.5), 2200);
+    setTimeout(() => {   // when you next look up, every angel is facing you
+      for (const a of outdoor.angels || []) {
+        const ry = Math.atan2(P.pos.x - a.x, P.pos.z - a.z);
+        for (const im of a.meshes) { im.setMatrixAt(0, m4b.compose(v3b.set(a.x, -0.05, a.z), q4b.setFromEuler(e3b.set(0, ry, 0)), s3b.set(1, 1, 1))); im.instanceMatrix.needsUpdate = true; }
+      }
+    }, 3500);
   }
   // the scarecrow moves when you aren't looking
   const sc = outdoor.scarecrow;

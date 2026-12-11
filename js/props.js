@@ -41,6 +41,7 @@ export const PROP_MODELS = {
   o_scarecrow:    { box: [1.9, 2.4, 0.5] },
   o_deadtree:     { box: [5.5, 6.5, 4.5] },
   o_boat:         { box: [1.7, 0.95, 4.3] },
+  o_mausoleum:    { box: [2.9, 6.7, 4.3] },   // its door faces -x
 };
 
 export const PROP_CREDITS = [
@@ -55,7 +56,7 @@ export const PROP_CREDITS = [
   ['Skull Candle', 'Rickerson.Martines.Aparecido'], ['Cauldron', 'DarrenMcnerney3D'], ['Old Fantasy Potions', 'Muko_Art'],
   ['Halloween Pumpkin - low poly', 'KarolinaRenkiewicz'], ['Ghost Raven', 'ASanches'], ['Spider', 'iamlookingforthebathroom'],
   ['Old Fountain', 'lpfeffer'], ['Stone Fountain', 'Ro_mulus'], ['Scarecrow', 'ahmagh2e'], ['Dead Tree', 'MaX3Dd'],
-  ['Old Boat', 'donnichols'], ['Tropical Plants Pack M02P', 'mozzarellaARC'], ['Jungle Tree', 'kirsula228'],
+  ['Gothic Mausoleum', 'oneironauticus'], ['gravestone pack', 'Tardis121'], ['Gravestone — Halloween Pack', 'lonnieh'], ['free Angels Statues', 'JJORIS'], ['Old Boat', 'donnichols'], ['Tropical Plants Pack M02P', 'mozzarellaARC'], ['Jungle Tree', 'kirsula228'],
 ];
 
 // [model, floor, row, col, options]

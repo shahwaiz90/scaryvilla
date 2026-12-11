@@ -103,6 +103,10 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
   - [Scarecrow](https://sketchfab.com/3d-models/38b41b2deeb24b1d877c2551526d5654) by ahmagh2e
   - [Dead Tree](https://sketchfab.com/3d-models/33ccce6111604656a4b5709483670ec3) by MaX3Dd
   - [Old Boat](https://sketchfab.com/3d-models/a9ce4ca0cac14f448c72bb94ad193437) by donnichols
+  - [Gothic Mausoleum](https://sketchfab.com/3d-models/39a3f62b9aba475db6d78c51983f2f72) by oneironauticus
+  - [gravestone pack](https://sketchfab.com/3d-models/915174119a454fa7b2573a9e3bddac8b) by Tardis121
+  - [Gravestone — Halloween Pack](https://sketchfab.com/3d-models/aced037f29774a74b4fd2280fb988eb2) by lonnieh
+  - [free Angels Statues - Retopoed (kinda)](https://sketchfab.com/3d-models/4797a1710dd84e1cbe7a25585e4d3f20) by JJORIS
   - [Tropical Plants Pack M02P](https://sketchfab.com/3d-models/2f093afb792742438f0f7ba7eaab90f0) by mozzarellaARC
   - [Jungle Tree](https://sketchfab.com/3d-models/a9fabfb1742848aa802d7b3df3f34eb3) by kirsula228
   - [Spider](https://sketchfab.com/3d-models/7dd188c614044bcab9a64c25a0f186b3) by iamlookingforthebathroom
