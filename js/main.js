@@ -447,6 +447,8 @@ function buildStairs() {
 }
 
 // ============================================================ outside: the front of the house, the lawn, the beach and the sea
+// everything outside lives under one group, hidden while you're deep in the house (where you can't see out)
+const outRoot = new THREE.Group(); outRoot.userData.noCull = true; scene.add(outRoot);
 const outdoor = { o: 0, moon: null, moonSpr: null, rain: null, rainSpeed: null, scarecrow: null, warm: null };
 // register a collision box on every cell it overlaps (so big things like the car block from any side)
 function addFootprint(x0, x1, z0, z1, f = 0) {
@@ -459,7 +461,7 @@ function addFootprint(x0, x1, z0, z1, f = 0) {
 }
 // a Sketchfab model standing outside; foot = [half width, half depth] of what blocks you
 function outProp(name, x, z, yaw = 0, foot = null, scale = 1) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.scale.setScalar(scale); g.userData.noCull = true; scene.add(g);
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.scale.setScalar(scale); g.userData.noCull = true; outRoot.add(g);
   if (foot) addFootprint(x - foot[0], x + foot[0], z - foot[1], z + foot[1]);
   loadProp(name).then(gltf => g.add(makeProp(name, gltf).holder)).catch(err => console.warn('prop failed', name, err));
   return g;
@@ -482,7 +484,7 @@ function outLantern(x, y, z, base = 16, dist = 15, style = 'post') {
 }
 
 function buildOutdoors() {
-  const grp = new THREE.Group(); grp.userData.noCull = true; scene.add(grp);
+  const grp = new THREE.Group(); grp.userData.noCull = true; outRoot.add(grp);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const add = (mesh, shadow = true) => { mesh.castShadow = shadow; mesh.receiveShadow = true; grp.add(mesh); return mesh; };
   const place = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => geo.applyMatrix4(m4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one));
@@ -514,7 +516,7 @@ function buildOutdoors() {
   for (const [k, cells] of Object.entries(tiles)) {
     const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), mats[k], cells.length);
     cells.forEach(([r, c], i) => { m4.makeTranslation(cx(c), 0, cz(r)); im.setMatrixAt(i, m4); });
-    im.receiveShadow = true; scene.add(im);
+    im.receiveShadow = true; outRoot.add(im);
   }
   // the island runs on into the fog: jungle floor behind and beside the estate, and the beach running on along the shore
   const zBeach = cz(31) - S / 2, zShoreOut = cz(33) + S / 2;
@@ -669,7 +671,7 @@ function buildOutdoors() {
   for (let x = X0; x < X1; x += 0.32) crest.push(x);
   const crestIM = new THREE.InstancedMesh(new THREE.ConeGeometry(0.03, 0.42, 4), ironMat, crest.length);
   crest.forEach((x, i) => { m4.makeTranslation(x, TOP + r1 + 0.4, zb); crestIM.setMatrixAt(i, m4); });
-  scene.add(crestIM);
+  outRoot.add(crestIM);
   irons.push(box(XW, 0.04, 0.04, XM, TOP + r1 + 0.3, zb), box(XW, 0.04, 0.04, XM, TOP + r1 + 0.58, zb));
   const dormerCols = [1, 5, 9, 15, 17, 22, 25, 29], redDormer = dormerCols[(Math.random() * dormerCols.length) | 0];
   for (const c of dormerCols) {
@@ -827,7 +829,7 @@ function buildOutdoors() {
   const barIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.9, 0.03), ironMat, bars.length);
   const tipIM = new THREE.InstancedMesh(new THREE.ConeGeometry(0.035, 0.16, 4), ironMat, bars.length);
   bars.forEach((x, i) => { m4.makeTranslation(x, 0.95, fz); barIM.setMatrixAt(i, m4); m4.makeTranslation(x, 1.98, fz); tipIM.setMatrixAt(i, m4); });
-  barIM.castShadow = true; scene.add(barIM, tipIM);
+  barIM.castShadow = true; outRoot.add(barIM, tipIM);
   const rails = [], pillars = [];
   for (const [a, b] of [[X0, gx0 - 0.3], [gx1 + 0.3, X1]]) for (const y of [0.18, 1.72]) rails.push(box(b - a, 0.05, 0.05, (a + b) / 2, y, fz));
   for (let x = X0 + 0.1; x < X1; x += 7.8) if (x < gx0 - 1 || x > gx1 + 1) pillars.push(box(0.5, 2.3, 0.5, x, 1.15, fz), box(0.66, 0.14, 0.66, x, 2.37, fz));
@@ -858,7 +860,7 @@ function buildOutdoors() {
   for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (ch(0, r, c) === 'H') hedgeCells.push([r, c]);
   const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(S, 2.3, S), pbrMat('leafy_grass', 1, 1, { color: 0x34502a }), hedgeCells.length);
   hedgeCells.forEach(([r, c], i) => { const hy = rnd(0.85, 1.25); m4.compose(v.set(cx(c), 1.15 * hy, cz(r)), q.identity(), new THREE.Vector3(1.02, hy, 1.02)); hedge.setMatrixAt(i, m4); });
-  hedge.castShadow = hedge.receiveShadow = true; scene.add(hedge);
+  hedge.castShadow = hedge.receiveShadow = true; outRoot.add(hedge);
 
   // ---------------- props from Sketchfab: dead trees on the lawn, the scarecrow
   outProp('o_deadtree', cx(5), cz(24), 0.4, [0.35, 0.35], 1.1);
@@ -1066,12 +1068,12 @@ function plantInstances(parts, list) {   // list of [x, z, yaw, scale, tilt]; re
   for (const { g, m } of parts) {
     const im = new THREE.InstancedMesh(g, m, list.length), mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), vv = new THREE.Vector3(), ss = new THREE.Vector3();
     list.forEach(([x, z, yaw, s, tilt = 0], i) => { mm.compose(vv.set(x, -0.05, z), qq.setFromEuler(ee.set(tilt, yaw, tilt * 0.4, 'YXZ')), ss.setScalar(s)); im.setMatrixAt(i, mm); });
-    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.noCull = true; scene.add(im); made.push(im);
+    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.noCull = true; outRoot.add(im); made.push(im);
   }
   return made;
 }
 function buildJungle(XM, X0, X1) {
-  const many = { low: 0.3, medium: 0.7, high: 1 }[GFX];
+  const many = { low: 0.18, medium: 0.6, high: 1 }[GFX];
   const n = k => Math.max(1, Math.round(k * many));
   const zBack = cz(0) - S / 2, zBeach = cz(31) - S / 2;
   Promise.all([loadProp('o_tropical'), loadProp('o_jungletree')]).then(([trop, tree]) => {
@@ -1124,6 +1126,7 @@ const m4b = new THREE.Matrix4(), v3b = new THREE.Vector3(), q4b = new THREE.Quat
 function updateOutdoors(dt) {
   const o = P.f === 0 && !P.hidden ? clamp((P.pos.z - FRONT_Z + S) / S, 0, 1) : 0;
   outdoor.o = o;
+  outRoot.visible = state === 'won' || !(P.f === 1 || P.pos.z < FRONT_Z - 15);
   scene.fog.density = Q.fog + (Q.fogOut - Q.fog) * o;
   scene.fog.color.copy(FOG_IN).lerp(FOG_OUT, o);
   scene.background.copy(BG_IN).lerp(BG_OUT, o);
@@ -1560,7 +1563,7 @@ const propCells = new Set(), propInstances = [];
 const propLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const propSources = {};   // name -> Promise<gltf>
 function loadProp(name) {
-  if (!propSources[name]) propSources[name] = propLoader.loadAsync(`assets/models/${name}.glb`);
+  if (!propSources[name]) propSources[name] = propLoader.loadAsync(`assets/models/${Q.smallTex ? 'm/' : ''}${name}.glb`);   // phones: 256-512 px textures
   return propSources[name];
 }
 // a fresh copy of a model, scaled into its box, front facing +z, base at y = 0
@@ -1910,6 +1913,20 @@ const cullables = scene.children.filter(o => {
   if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius > 6) return false; }
   return true;
 });
+// Compile every shader and upload every texture up front, while the menu is showing, so nothing stalls the first
+// time a room, a prop or the outside comes into view (the hitches people get on phones).
+function warmUp() {
+  const shown = [];
+  scene.traverse(o => { if (!o.visible && !o.isLight) { o.visible = true; shown.push(o); } });
+  try { renderer.compile(scene, camera); } catch (e) { console.warn('warm-up failed', e); }
+  const seen = new Set();
+  scene.traverse(o => {
+    if (!o.material) return;
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t)) { seen.add(t); renderer.initTexture(t); } }
+  });
+  shown.forEach(o => { o.visible = false; });
+}
+setTimeout(() => Promise.allSettled(Object.values(propSources)).then(() => setTimeout(warmUp, 800)), 500);
 let cullT = 0;
 function cullProps(dt) {
   cullT -= dt; if (cullT > 0) return; cullT = 0.3;
@@ -2286,6 +2303,7 @@ function lockPointer() {
 }
 
 function startGame(mode) {
+  setTimeout(() => Promise.allSettled(Object.values(propSources)).then(warmUp), 200);   // anything that loaded since
   sound.init();
   if (sound.ctx.state === 'suspended') sound.ctx.resume();
   $('start').classList.add('hidden');
@@ -3615,7 +3633,9 @@ function render3dLady(dt) {
     lady.root.rotation.set(0, L.facing, c * Math.PI);   // feet on the ceiling, head hanging down
     L.glitch -= dt;
     if (L.state === 'chase' && Math.random() < 0.01) L.glitch = 0.06;
-    lady.root.visible = L.glitch <= 0;
+    // beyond the fog (or a floor away) she can't be seen, so don't pay for drawing her 40k triangles
+    const far = Math.hypot(L.pos.x - camera.position.x, L.pos.z - camera.position.z) > Q.cull + 8 || Math.abs(L.y - P.y) > 2;
+    lady.root.visible = L.glitch <= 0 && !far;
   }
   lady.animate(time, dt, mode);
   const moved = L.prevX === undefined ? 0 : Math.hypot(L.pos.x - L.prevX, L.pos.z - L.prevZ);
