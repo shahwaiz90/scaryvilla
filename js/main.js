@@ -494,7 +494,7 @@ function buildOutdoors() {
   const DC = exitCell[2], DX = cx(DC);                        // the front door's column and x
   const TOP = FH + H;                                         // top of the front wall
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a847a, roughness: 0.92 });
-  const paleStone = new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.85 });
+  const paleStone = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.9 });   // weathered, stained stone
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.45, metalness: 0.75 });
 
   // ---------------- the ground: grass, gravel, pavement and road, one tile per cell
@@ -534,101 +534,240 @@ function buildOutdoors() {
   for (let x = X0 - 30; x < X1 + 30; x += 4) dashes.push(new THREE.PlaneGeometry(1.8, 0.12).rotateX(-Math.PI / 2).translate(x, 0.012, (zK0 + zK1) / 2));
   bake(dashes, new THREE.MeshStandardMaterial({ color: 0x9a9070, roughness: 0.9, transparent: true, opacity: 0.6 }), false).receiveShadow = false;
 
-  // ---------------- the front of the house: brick, with a notch for the doorway and three gables on top
-  const brick = pbrMat('castle_brick_07', 0.4, 0.4, { color: 0x857a72 });      // shape UVs are in metres: one tile every 2.5 m
-  const gables = [[cx(7), 5.4, 2.6], [DX, 7.8, 3.6], [cx(19), 5.4, 2.6]];   // [x, width, height]
+  // ================ the house front: a crumbling Victorian manor
+  // Every brick and slate surface shares one material each; UVs are scaled to metres so the bricks stay the same size.
+  const brick = pbrMat('castle_brick_07', 0.4, 0.4, { color: 0x7d7068 });
+  const slate = pbrMat('roof_slates_02', 0.45, 0.45, { color: 0x55575f });
+  const bricks = [], slates = [], frames = [], pale = [], irons = [], glassD = [], glassW = [], glassRed = [], voids = [], shutters = [];
+  const boxM = (w, h, d, x, y, z, rx, ry, rz) => {
+    const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]); }
+    return place(g, x, y, z, rx, ry, rz);
+  };
+  const mUV = (g, sx, sy) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy); return g; };
+  const tri = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.lineTo(-w / 2, 0); return new THREE.ShapeGeometry(s); };
+  const F = FRONT_Z;
+
+  // the main wall, with a notch for the doorway
   const dx0 = DX - 1.0, dx1 = DX + 1.0, dh = 2.8;
   const sh = new THREE.Shape();
-  sh.moveTo(X0, 0); sh.lineTo(dx0, 0); sh.lineTo(dx0, dh); sh.lineTo(dx1, dh); sh.lineTo(dx1, 0); sh.lineTo(X1, 0); sh.lineTo(X1, TOP);
-  for (const [gx, gw, gh] of [...gables].sort((a, b) => b[0] - a[0])) { sh.lineTo(gx + gw / 2, TOP); sh.lineTo(gx, TOP + gh); sh.lineTo(gx - gw / 2, TOP); }
-  sh.lineTo(X0, TOP); sh.lineTo(X0, 0);
-  const facade = add(new THREE.Mesh(new THREE.ShapeGeometry(sh), brick));
-  facade.position.z = FRONT_Z + 0.01;
+  sh.moveTo(X0, 0); sh.lineTo(dx0, 0); sh.lineTo(dx0, dh); sh.lineTo(dx1, dh); sh.lineTo(dx1, 0); sh.lineTo(X1, 0); sh.lineTo(X1, TOP); sh.lineTo(X0, TOP); sh.lineTo(X0, 0);
+  bricks.push(new THREE.ShapeGeometry(sh).translate(0, 0, F + 0.01));
   // the house's sides, seen at an angle from the lawn
-  const side = new THREE.Shape(); side.moveTo(0, 0); side.lineTo(FRONT_Z, 0); side.lineTo(FRONT_Z, TOP); side.lineTo(0, TOP); side.lineTo(0, 0);
-  const sideGeo = new THREE.ShapeGeometry(side);
-  const sideL = add(new THREE.Mesh(sideGeo, brick)); sideL.rotation.y = -Math.PI / 2; sideL.position.set(X0 - 0.01, 0, 0);
-  const sideR = add(new THREE.Mesh(sideGeo, brick)); sideR.rotation.y = Math.PI / 2; sideR.position.set(X1 + 0.01, 0, FRONT_Z);
-  // stone trim: a plinth along the bottom, a cornice along the top, and a band between the floors
-  const trim = [box(XW, 0.5, 0.18, XM, 0.25, FRONT_Z + 0.09), box(XW + 0.4, 0.35, 0.45, XM, TOP + 0.05, FRONT_Z + 0.2), box(XW, 0.16, 0.14, XM, FH + 0.05, FRONT_Z + 0.07)];
+  const side = new THREE.Shape(); side.moveTo(0, 0); side.lineTo(F, 0); side.lineTo(F, TOP); side.lineTo(0, TOP); side.lineTo(0, 0);
+  bricks.push(new THREE.ShapeGeometry(side).rotateY(-Math.PI / 2).translate(X0 - 0.01, 0, 0), new THREE.ShapeGeometry(side).rotateY(Math.PI / 2).translate(X1 + 0.01, 0, F));
+  // stone trim: plinth, a band between the floors, a heavy cornice
+  pale.push(box(XW, 0.55, 0.2, XM, 0.27, F + 0.1), box(XW, 0.16, 0.14, XM, FH + 0.05, F + 0.07), box(XW + 0.4, 0.4, 0.5, XM, TOP + 0.05, F + 0.22));
+  for (let x = X0 + 1.3; x < X1; x += 1.3) pale.push(box(0.22, 0.24, 0.3, x, TOP - 0.25, F + 0.15));   // brackets under the cornice
   // the doorway: stone surround, and the short passage through the thick front wall
-  trim.push(box(0.36, 3.3, 0.32, dx0 - 0.18, 1.65, FRONT_Z + 0.16), box(0.36, 3.3, 0.32, dx1 + 0.18, 1.65, FRONT_Z + 0.16), box(3.1, 0.42, 0.42, DX, 3.45, FRONT_Z + 0.2));
-  bake(trim, paleStone);
-  const passage = [box(0.3, FH, S, DX - 1.15, FH / 2, cz(HOUSE_ROW)), box(0.3, FH, S, DX + 1.15, FH / 2, cz(HOUSE_ROW)), box(2.0, FH - dh, S, DX, (FH + dh) / 2, cz(HOUSE_ROW))];
-  bake(passage, wallMat);
+  pale.push(box(0.36, 3.3, 0.32, dx0 - 0.18, 1.65, F + 0.16), box(0.36, 3.3, 0.32, dx1 + 0.18, 1.65, F + 0.16), box(3.1, 0.42, 0.42, DX, 3.45, F + 0.2));
+  bake([box(0.3, FH, S, DX - 1.15, FH / 2, cz(HOUSE_ROW)), box(0.3, FH, S, DX + 1.15, FH / 2, cz(HOUSE_ROW)), box(2.0, FH - dh, S, DX, (FH + dh) / 2, cz(HOUSE_ROW))], wallMat);
 
-  // ---------------- windows: dark glass that flashes with the lightning, a few lit by a candle somewhere inside
-  outdoor.warm = new THREE.MeshStandardMaterial({ color: 0x1a0d04, emissive: 0xff9a40, emissiveIntensity: 0.9, roughness: 0.3 });
-  const frames = [], glassD = [], glassW = [], shutters = [];
-  const win = (x, y, w, h, lit) => {
-    const z = FRONT_Z + 0.02;
-    (lit ? glassW : glassD).push(new THREE.PlaneGeometry(w, h).translate(x, y, z + 0.005));
-    frames.push(box(w + 0.24, 0.12, 0.14, x, y + h / 2 + 0.06, z + 0.05), box(w + 0.34, 0.1, 0.24, x, y - h / 2 - 0.05, z + 0.1),
-      box(0.1, h, 0.12, x - w / 2 - 0.05, y, z + 0.05), box(0.1, h, 0.12, x + w / 2 + 0.05, y, z + 0.05),
-      box(w, 0.05, 0.08, x, y + h * 0.18, z + 0.04), box(0.05, h, 0.08, x, y, z + 0.04),
-      box(w + 0.5, 0.2, 0.26, x, y + h / 2 + 0.32, z + 0.12));
-    // shutters, some hanging loose
-    for (const s of [-1, 1]) if (Math.random() < 0.85) shutters.push(box(w / 2 + 0.05, h, 0.05, x + s * (w * 0.75 + 0.14), y, z + 0.06, 0, 0, Math.random() < 0.15 ? s * 0.25 : 0));
+  // ---------------- windows: dark, lit by a candle, boarded up, or smashed through
+  outdoor.warm = new THREE.MeshStandardMaterial({ color: 0x1a0d04, emissive: 0xffa040, emissiveIntensity: 0.9, roughness: 0.3 });
+  outdoor.red = new THREE.MeshStandardMaterial({ color: 0x100202, emissive: 0xb01810, emissiveIntensity: 0.8, roughness: 0.3 });
+  const litSpots = [];
+  // x, y: centre; w, h: size; z: wall face; ry: wall facing; kind: 'dark' | 'lit' | 'boarded' | 'broken' | 'red'
+  const win = (x, y, w, h, kind, z = F + 0.02, ry = 0, shutter = true) => {
+    const s = Math.sin(ry), c = Math.cos(ry);
+    const at = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];   // local window coords -> world
+    const pane = new THREE.PlaneGeometry(w, h).rotateY(ry).translate(...at(0, 0, 0.005));
+    ({ lit: glassW, red: glassRed, broken: voids }[kind] || glassD).push(pane);
+    const fb = (bw, bh, bd, lx, ly, lz, rz = 0) => frames.push(place(new THREE.BoxGeometry(bw, bh, bd), ...at(lx, ly, lz), 0, ry, rz));
+    fb(w + 0.24, 0.12, 0.14, 0, h / 2 + 0.06, 0.05); fb(0.1, h, 0.12, -w / 2 - 0.05, 0, 0.05); fb(0.1, h, 0.12, w / 2 + 0.05, 0, 0.05);
+    if (kind !== 'broken') { fb(w, 0.05, 0.08, 0, h * 0.18, 0.04); fb(0.05, h, 0.08, 0, 0, 0.04); }
+    pale.push(place(new THREE.BoxGeometry(w + 0.36, 0.1, 0.26), ...at(0, -h / 2 - 0.05, 0.1), 0, ry, 0));           // sill
+    pale.push(place(new THREE.BoxGeometry(w + 0.5, 0.2, 0.26), ...at(0, h / 2 + 0.32, 0.12), 0, ry, 0));            // lintel
+    if (kind === 'boarded') for (let i = 0; i < 3; i++) fb(w + 0.3, 0.16, 0.05, rnd(-0.05, 0.05), (i - 1) * h * 0.3, 0.12, rnd(-0.35, 0.35));
+    if (kind === 'lit' && y > FH) litSpots.push({ x, y, z: z + 0.012, w, h, ry });
+    if (!shutter) return;
+    for (const sd of [-1, 1]) {
+      const r = Math.random();
+      if (r < 0.15) continue;                                                     // fallen off
+      const loose = r < 0.32;                                                      // hanging by one hinge
+      shutters.push(place(new THREE.BoxGeometry(w / 2 + 0.05, h, 0.05), ...at(sd * (w * 0.75 + 0.14), loose ? -0.12 : 0, 0.06), 0, ry, loose ? sd * rnd(0.25, 0.45) : 0));
+    }
   };
-  const towerCols = [3, 27];
+  const pick = (p = {}) => { const r = Math.random(); return r < (p.lit ?? 0.12) ? 'lit' : r < 0.26 ? 'boarded' : r < 0.36 ? 'broken' : 'dark'; };
+  const towerCols = [3, 27], bayCols = [7, 19];
   for (let c = 1; c < COLS - 1; c += 2) {
-    const nearTower = towerCols.some(tc => Math.abs(c - tc) <= 1);
-    if (!nearTower && Math.abs(c - DC) > 2) win(cx(c), 1.6, 1.0, 1.7, Math.random() < 0.12);
-    if (!nearTower) win(cx(c), FH + 1.55, 1.0, 1.7, Math.random() < 0.15);
+    if (towerCols.some(tc => Math.abs(c - tc) <= 1) || bayCols.includes(c)) continue;
+    if (Math.abs(c - DC) > 2) win(cx(c), 1.6, 1.0, 1.75, pick());
+    if (Math.abs(c - DC) > 1) win(cx(c), FH + 1.55, 1.0, 1.75, pick({ lit: 0.16 }));
   }
-  // a round window in each gable, and a fanlight over the door
-  for (const [gx, , gh] of gables) {
-    const r = gh > 3 ? 0.62 : 0.45;
-    glassD.push(new THREE.CircleGeometry(r, 18).translate(gx, TOP + gh * 0.4, FRONT_Z + 0.03));
-    frames.push(place(new THREE.TorusGeometry(r, 0.07, 6, 20), gx, TOP + gh * 0.4, FRONT_Z + 0.05));
-  }
-  glassW.push(new THREE.CircleGeometry(0.95, 18, 0, Math.PI).translate(DX, dh + 0.05, FRONT_Z + 0.03));
-  bake(frames, darkWood); bake(shutters, new THREE.MeshStandardMaterial({ color: 0x1c2420, roughness: 0.9 }));
-  bake(glassD, windowMat, false); bake(glassW, outdoor.warm, false);
+  glassW.push(new THREE.CircleGeometry(0.95, 18, 0, Math.PI).translate(DX, dh + 0.05, F + 0.03));   // fanlight over the door
 
-  // ---------------- the roof: a steep slate slope behind the gables, little roofs over each gable, chimneys
-  const slate = pbrMat('roof_slates_02', XW / 2.4, 4, { color: 0x6a6c74 });
-  const rise = 5, run = 7.5, len = Math.hypot(rise, run), ang = Math.atan2(rise, run);
-  add(new THREE.Mesh(box(XW + 0.8, 0.16, len, XM, TOP + rise / 2 + 0.1, FRONT_Z + 0.55 - run / 2, ang), slate));
-  const gSlate = pbrMat('roof_slates_02', 2, 1.4, { color: 0x6a6c74 }), gr = [];
-  for (const [gx, gw, gh] of gables) {
-    const L = Math.hypot(gw / 2, gh) + 0.35, a = Math.atan2(gh, gw / 2), dep = run * (gh / rise) + 0.9;
-    gr.push(box(L, 0.14, dep, gx - gw / 4, TOP + gh / 2 + 0.08, FRONT_Z + 0.5 - dep / 2, 0, 0, a));
-    gr.push(box(L, 0.14, dep, gx + gw / 4, TOP + gh / 2 + 0.08, FRONT_Z + 0.5 - dep / 2, 0, 0, -a));
+  // ---------------- two-storey bay windows, each under a steep gable
+  for (const bc of bayCols) {
+    const bx = cx(bc), P2 = 0.9, fw = 2.2, a = Math.atan2(0.9, 0.6), sl = Math.hypot(0.6, 0.9) + 0.12;
+    bricks.push(boxM(fw, TOP, 0.25, bx, TOP / 2, F + P2 - 0.125));
+    bricks.push(boxM(sl, TOP, 0.25, bx + 1.4, TOP / 2, F + 0.45, 0, a, 0), boxM(sl, TOP, 0.25, bx - 1.4, TOP / 2, F + 0.45, 0, -a, 0));
+    pale.push(box(3.7, 0.3, 1.25, bx, TOP + 0.05, F + 0.5), box(3.6, 0.5, 1.15, bx, 0.25, F + 0.5));
+    for (const y of [1.6, FH + 1.55]) {
+      win(bx, y, 1.0, 1.75, pick(), F + P2 + 0.02, 0, false);
+      win(bx + 1.4 + Math.sin(a) * 0.14, y, 0.42, 1.6, pick(), F + 0.45 + Math.cos(a) * 0.14, a, false);
+      win(bx - 1.4 - Math.sin(a) * 0.14, y, 0.42, 1.6, pick(), F + 0.45 + Math.cos(a) * 0.14, -a, false);
+    }
+    // the gable: a brick triangle rising out of the roof, with a pale carved bargeboard and an iron finial
+    const gw = 3.9, gh = 4.4, gz = F + P2, L = Math.hypot(gw / 2, gh) + 0.45, ga = Math.atan2(gh, gw / 2), dep = 3.8;
+    bricks.push(mUV(tri(gw, gh), 1, 1).translate(bx, TOP + 0.25, gz));
+    slates.push(boxM(L, 0.16, dep, bx - gw / 4, TOP + 0.25 + gh / 2 + 0.1, gz + 0.3 - dep / 2, 0, 0, ga), boxM(L, 0.16, dep, bx + gw / 4, TOP + 0.25 + gh / 2 + 0.1, gz + 0.3 - dep / 2, 0, 0, -ga));
+    pale.push(box(L, 0.22, 0.08, bx - gw / 4, TOP + 0.25 + gh / 2, gz + 0.3, 0, 0, ga), box(L, 0.22, 0.08, bx + gw / 4, TOP + 0.25 + gh / 2, gz + 0.3, 0, 0, -ga));
+    irons.push(place(new THREE.CylinderGeometry(0.02, 0.05, 1.3, 6), bx, TOP + gh + 0.9, gz + 0.3));
+    win(bx, TOP + 1.7, 0.7, 1.3, Math.random() < 0.5 ? 'lit' : 'broken', gz + 0.02, 0, false);
+    addFootprint(bx - 1.75, bx + 1.75, F, F + P2 + 0.05);
   }
-  bake(gr, gSlate);
-  const chim = [];
-  for (const x of [cx(10), cx(22)]) chim.push(box(1.1, 3.4, 1.1, x, TOP + rise - 0.6, FRONT_Z - run + 1.5), box(1.35, 0.25, 1.35, x, TOP + rise + 1.2, FRONT_Z - run + 1.5));
-  bake(chim, pbrMat('castle_brick_07', 1, 1.6, { color: 0x6e645e }));
 
-  // ---------------- two corner towers with pointed slate caps
-  const towerGlass = [];
+  // ---------------- the mansard roof: a steep slate face with dormers (a third storey), iron cresting on top
+  const r1 = 3.3, run1 = 1.3, l1 = Math.hypot(r1, run1), a1 = Math.atan2(r1, run1);
+  slates.push(boxM(XW + 0.6, 0.18, l1, XM, TOP + r1 / 2 + 0.15, F + 0.42 - run1 / 2, a1));
+  const r2 = 1.8, run2 = 7, l2 = Math.hypot(r2, run2), a2 = Math.atan2(r2, run2), zb = F + 0.42 - run1;
+  slates.push(boxM(XW + 0.6, 0.16, l2, XM, TOP + r1 + r2 / 2 + 0.15, zb - run2 / 2, a2));
+  const crest = [];
+  for (let x = X0; x < X1; x += 0.32) crest.push(x);
+  const crestIM = new THREE.InstancedMesh(new THREE.ConeGeometry(0.03, 0.42, 4), ironMat, crest.length);
+  crest.forEach((x, i) => { m4.makeTranslation(x, TOP + r1 + 0.4, zb); crestIM.setMatrixAt(i, m4); });
+  scene.add(crestIM);
+  irons.push(box(XW, 0.04, 0.04, XM, TOP + r1 + 0.3, zb), box(XW, 0.04, 0.04, XM, TOP + r1 + 0.58, zb));
+  const dormerCols = [1, 5, 9, 15, 17, 22, 25, 29], redDormer = dormerCols[(Math.random() * dormerCols.length) | 0];
+  for (const c of dormerCols) {
+    const x = cx(c), dw = 1.7, dhgt = 2.0, dz = F + 0.25, depth = 1.8, yb = TOP + 0.3;
+    bricks.push(boxM(dw, dhgt, depth, x, yb + dhgt / 2, dz - depth / 2));
+    bricks.push(mUV(tri(dw + 0.1, 0.9), 1, 1).translate(x, yb + dhgt, dz));
+    const L = Math.hypot((dw + 0.1) / 2, 0.9) + 0.2, da = Math.atan2(0.9, (dw + 0.1) / 2);
+    slates.push(boxM(L, 0.12, depth + 0.3, x - dw / 4, yb + dhgt + 0.47, dz + 0.15 - (depth + 0.3) / 2, 0, 0, da), boxM(L, 0.12, depth + 0.3, x + dw / 4, yb + dhgt + 0.47, dz + 0.15 - (depth + 0.3) / 2, 0, 0, -da));
+    irons.push(place(new THREE.CylinderGeometry(0.015, 0.035, 0.6, 5), x, yb + dhgt + 1.2, dz));
+    win(x, yb + 1.0, 0.8, 1.25, c === redDormer ? 'red' : pick({ lit: 0.1 }), dz + 0.01, 0, false);
+  }
+  for (const c of [9, 17, 24]) {   // chimneys, one with a broken pot
+    const x = cx(c), z = zb - 4.2;
+    bricks.push(boxM(1.1, 3.2, 1.1, x, TOP + r1 + 1.4, z));
+    pale.push(box(1.35, 0.22, 1.35, x, TOP + r1 + 3.1, z));
+    irons.push(place(new THREE.CylinderGeometry(0.16, 0.2, c === 17 ? 0.25 : 0.6, 8), x - 0.2, TOP + r1 + 3.4, z));
+  }
+
+  // ---------------- the clock tower over the entrance: a stopped clock and a tall slate spire with a weathervane
+  {
+    const tw = 5.0, td = 4.4, ty0 = FH + 0.15, ty1 = TOP + 6.4, tz = F + 0.4 - td / 2;
+    bricks.push(boxM(tw, ty1 - ty0, td, DX, (ty0 + ty1) / 2, tz));
+    pale.push(box(tw + 0.5, 0.4, td + 0.5, DX, ty1 + 0.1, tz), box(tw + 0.3, 0.2, 0.3, DX, TOP + 0.05, F + 0.48), box(tw + 0.2, 0.18, 0.25, DX, TOP + 3.0, F + 0.46));
+    for (const sx of [-1, 1]) pale.push(box(0.35, ty1 - ty0, 0.25, DX + sx * (tw / 2 - 0.1), (ty0 + ty1) / 2, F + 0.45));   // quoins
+    win(DX, FH + 1.75, 1.3, 2.2, 'lit', F + 0.42, 0, false);
+    win(DX, TOP + 1.6, 1.0, 1.5, 'broken', F + 0.42, 0, false);
+    const spH = 7.5, spire = mUV(new THREE.ConeGeometry((tw + 0.6) / Math.SQRT2, spH, 4, 1).rotateY(Math.PI / 4), 4 * (tw + 0.6) / 2, spH);
+    slates.push(place(spire, DX, ty1 + 0.3 + spH / 2, tz));
+    irons.push(place(new THREE.CylinderGeometry(0.03, 0.06, 2.2, 6), DX, ty1 + spH + 1.3, tz));
+    irons.push(box(1.1, 0.05, 0.05, DX, ty1 + spH + 1.9, tz, 0, 0.5), place(new THREE.ConeGeometry(0.1, 0.3, 4).rotateZ(-Math.PI / 2), DX + Math.cos(0.5) * 0.6, ty1 + spH + 1.9, tz - Math.sin(0.5) * 0.6, 0, 0.5, 0));
+    // the clock face: it stopped at twenty past three, the night Lily vanished
+    const cc = document.createElement('canvas'); cc.width = cc.height = 256;
+    const g2 = cc.getContext('2d');
+    g2.fillStyle = '#cbbf9e'; g2.beginPath(); g2.arc(128, 128, 120, 0, Math.PI * 2); g2.fill();
+    g2.strokeStyle = '#2a2018'; g2.lineWidth = 8; g2.stroke();
+    g2.fillStyle = '#2a2018'; g2.font = 'bold 30px Georgia, serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((n, i) => { const t = i / 12 * Math.PI * 2; g2.fillText(n, 128 + Math.sin(t) * 92, 128 - Math.cos(t) * 92); });
+    const hand = (t, l, wdt) => { g2.lineWidth = wdt; g2.beginPath(); g2.moveTo(128, 128); g2.lineTo(128 + Math.sin(t) * l, 128 - Math.cos(t) * l); g2.stroke(); };
+    hand((3 + 20 / 60) / 12 * Math.PI * 2, 52, 9); hand(20 / 60 * Math.PI * 2, 84, 6);
+    g2.fillStyle = 'rgba(30,22,12,0.5)'; for (let i = 0; i < 40; i++) { g2.beginPath(); g2.arc(rnd(20, 236), rnd(20, 236), rnd(2, 14), 0, 7); g2.fill(); }   // grime
+    const ct = new THREE.CanvasTexture(cc); ct.colorSpace = THREE.SRGBColorSpace;
+    const face = add(new THREE.Mesh(new THREE.CircleGeometry(1.25, 28), new THREE.MeshStandardMaterial({ map: ct, roughness: 0.8 })), false);
+    face.position.set(DX, TOP + 4.6, F + 0.43);
+    irons.push(place(new THREE.TorusGeometry(1.28, 0.08, 6, 28), DX, TOP + 4.6, F + 0.44));
+  }
+
+  // ---------------- two corner towers with tall pointed caps (one taller than the other)
   for (const [i, tc] of towerCols.entries()) {
-    const x = cx(tc), z = FRONT_Z + 0.25, h = i ? 9.6 : 12.4, rad = 1.5;
-    const tm = pbrMat('castle_brick_07', 2 * Math.PI * rad / 2.5, h / 2.5, { color: 0x857a72 });
-    const body = add(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.05, h, 22, 1, true), tm)); body.position.set(x, h / 2, z);
-    const parts = [place(new THREE.CylinderGeometry(rad + 0.18, rad + 0.18, 0.32, 22), x, h, z), place(new THREE.CylinderGeometry(rad + 0.12, rad + 0.12, 0.4, 22), x, 0.2, z)];
-    bake(parts, paleStone);
-    const capH = h * 0.5;
-    const cone = add(new THREE.Mesh(new THREE.ConeGeometry(rad + 0.45, capH, 22), pbrMat('roof_slates_02', 3, 2, { color: 0x5e6068 })));
-    cone.position.set(x, h + 0.16 + capH / 2, z);
-    const spire = add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 1.4, 6), ironMat)); spire.position.set(x, h + capH + 0.8, z);
-    for (const y of [2.0, FH + 1.6, h - 1.6]) for (const a of [-0.55, 0.55]) {
+    const x = cx(tc), z = F + 0.25, h = i ? 11.6 : 14.6, rad = 1.5;
+    bricks.push(mUV(new THREE.CylinderGeometry(rad, rad * 1.05, h, 22, 1, true), 2 * Math.PI * rad, h).translate(x, h / 2, z));
+    pale.push(place(new THREE.CylinderGeometry(rad + 0.2, rad + 0.2, 0.34, 22), x, h, z), place(new THREE.CylinderGeometry(rad + 0.12, rad + 0.12, 0.5, 22), x, 0.25, z),
+      place(new THREE.CylinderGeometry(rad + 0.1, rad + 0.1, 0.16, 22), x, FH + 0.05, z), place(new THREE.CylinderGeometry(rad + 0.1, rad + 0.1, 0.16, 22), x, TOP + 0.05, z));
+    const capH = h * 0.55;
+    slates.push(mUV(new THREE.ConeGeometry(rad + 0.5, capH, 22), 2 * Math.PI * (rad + 0.5), capH).translate(x, h + 0.17 + capH / 2, z));
+    irons.push(place(new THREE.CylinderGeometry(0.02, 0.06, 1.8, 6), x, h + capH + 1.0, z));
+    for (const y of [1.8, FH + 1.6, TOP + 1.5, h - 1.5]) for (const a of [-0.6, 0.6]) {
       if (y > h - 1) continue;
-      towerGlass.push(place(new THREE.PlaneGeometry(0.45, 1.1), x + Math.sin(a) * (rad + 0.03), y, z + Math.cos(a) * (rad + 0.03), 0, a, 0));
+      win(x + Math.sin(a) * (rad + 0.03), y, 0.45, 1.1, pick({ lit: 0.2 }), z + Math.cos(a) * (rad + 0.03), a, false);
     }
   }
-  bake(towerGlass, Math.random() < 0.5 ? outdoor.warm : windowMat, false);
 
-  // ---------------- the porch: boards, two columns, a slate roof and a lantern over the door
-  const pz0 = FRONT_Z, pz1 = FRONT_Z + 2.6, px0 = cx(10) - S / 2, px1 = cx(14) + S / 2;
-  add(new THREE.Mesh(box(px1 - px0, 0.08, pz1 - pz0, (px0 + px1) / 2, 0.04, (pz0 + pz1) / 2), darkWood), false);
-  const cols = [];
-  for (const x of [px0 + 0.5, px1 - 0.5]) { cols.push(place(new THREE.CylinderGeometry(0.15, 0.18, 3.4, 12), x, 1.7, pz1 - 0.3)); addFootprint(x - 0.22, x + 0.22, pz1 - 0.52, pz1 - 0.08); }
-  bake(cols, paleStone);
-  add(new THREE.Mesh(box(px1 - px0 + 0.6, 0.18, pz1 - pz0 + 0.5, (px0 + px1) / 2, 3.55, (pz0 + pz1) / 2 + 0.2, 0.12), gSlate));
-  outLantern(DX, 2.85, FRONT_Z + 1.3, 18, 14, 'hang');
-  outProp('o_wallfountain', cx(7), FRONT_Z + 0.55, 0, [0.7, 0.55]);
+  // ---------------- the porch: four columns, balusters, three steps and a sagging slate roof
+  const pz0 = F, pz1 = F + 2.6, px0 = cx(10) - S / 2, px1 = cx(14) + S / 2;
+  add(new THREE.Mesh(box(px1 - px0, 0.1, pz1 - pz0, (px0 + px1) / 2, 0.05, (pz0 + pz1) / 2), darkWood), false);
+  for (let i = 0; i < 3; i++) frames.push(box(3.0 - i * 0.2, 0.06, 0.32, DX, 0.03 + i * 0.002, pz1 + 0.15 + (2 - i) * 0.3));
+  const colX = [px0 + 0.4, DX - 1.6, DX + 1.6, px1 - 0.4];
+  for (const x of colX) { pale.push(place(new THREE.CylinderGeometry(0.15, 0.18, 3.4, 12), x, 1.7, pz1 - 0.3), box(0.42, 0.25, 0.42, x, 0.12, pz1 - 0.3), box(0.4, 0.2, 0.4, x, 3.35, pz1 - 0.3)); addFootprint(x - 0.22, x + 0.22, pz1 - 0.52, pz1 - 0.08); }
+  for (const [a, b] of [[px0 + 0.4, DX - 1.6], [DX + 1.6, px1 - 0.4]]) {
+    pale.push(box(b - a, 0.1, 0.14, (a + b) / 2, 0.95, pz1 - 0.3), box(b - a, 0.08, 0.12, (a + b) / 2, 0.15, pz1 - 0.3));
+    for (let x = a + 0.25; x < b - 0.1; x += 0.25) if (Math.random() > 0.08) pale.push(place(new THREE.CylinderGeometry(0.03, 0.04, 0.78, 6), x, 0.55, pz1 - 0.3, 0, 0, Math.random() < 0.06 ? 0.4 : 0));
+    addFootprint(a, b, pz1 - 0.42, pz1 - 0.18);
+  }
+  slates.push(boxM(px1 - px0 + 0.7, 0.18, pz1 - pz0 + 0.6, (px0 + px1) / 2, 3.6, (pz0 + pz1) / 2 + 0.2, 0.14, 0, 0.012));
+  outLantern(DX, 2.85, F + 1.3, 18, 14, 'hang');
+  outProp('o_wallfountain', cx(23), F + 0.55, 0, [0.7, 0.55]);
+
+  bake(bricks, brick); bake(slates, slate); bake(pale, paleStone); bake(frames, darkWood); bake(irons, ironMat);
+  bake(shutters, new THREE.MeshStandardMaterial({ color: 0x1a221e, roughness: 0.9 }));
+  bake(glassD, windowMat, false); bake(glassW, outdoor.warm, false); bake(glassRed, outdoor.red, false);
+  bake(voids, new THREE.MeshBasicMaterial({ color: 0x000000 }), false);
+
+  // ---------------- decay: grime running down from every ledge, moss along the bottom, dead ivy climbing the walls
+  {
+    const cw = 4096, chh = Math.round(cw * TOP / XW), cv = document.createElement('canvas'); cv.width = cw; cv.height = chh;
+    const g2 = cv.getContext('2d'), px = x => (x - X0) / XW * cw, py = y => (1 - y / TOP) * chh, ppm = cw / XW;
+    for (let i = 0; i < 260; i++) {   // streaks
+      const x = rnd(X0, X1), y0 = Math.random() < 0.5 ? TOP - 0.4 : Math.random() < 0.5 ? FH : rnd(1, TOP), len = rnd(0.6, 3.2), w = rnd(0.05, 0.4) * ppm;
+      const gr = g2.createLinearGradient(0, py(y0), 0, py(y0 - len)); gr.addColorStop(0, `rgba(18,14,10,${rnd(0.25, 0.55)})`); gr.addColorStop(1, 'rgba(18,14,10,0)');
+      g2.fillStyle = gr; g2.fillRect(px(x) - w / 2, py(y0), w, len * ppm);
+    }
+    const moss = g2.createLinearGradient(0, py(1.4), 0, py(0)); moss.addColorStop(0, 'rgba(26,34,18,0)'); moss.addColorStop(1, 'rgba(26,34,18,0.75)');
+    g2.fillStyle = moss; g2.fillRect(0, py(1.4), cw, 1.4 * ppm);
+    const leaf = (x, y, dead) => { g2.fillStyle = dead ? `rgb(${rnd(40, 62) | 0},${rnd(30, 44) | 0},${rnd(18, 26) | 0})` : `rgb(${rnd(18, 34) | 0},${rnd(30, 52) | 0},${rnd(14, 26) | 0})`; g2.beginPath(); g2.ellipse(x, y, rnd(3, 7), rnd(2, 5), rnd(0, 3), 0, 7); g2.fill(); };
+    const grow = (x, y, len, dead, depth = 0) => {   // a random-walk vine that branches as it climbs
+      let a = -Math.PI / 2 + rnd(-0.4, 0.4);
+      g2.strokeStyle = dead ? 'rgba(48,36,24,0.9)' : 'rgba(30,26,18,0.9)'; g2.lineWidth = Math.max(1, 4 - depth);
+      for (let i = 0; i < len; i++) {
+        const nx = x + Math.cos(a) * 6, ny = y + Math.sin(a) * 6;
+        g2.beginPath(); g2.moveTo(x, y); g2.lineTo(nx, ny); g2.stroke(); x = nx; y = ny;
+        a += rnd(-0.35, 0.35); a = Math.max(-Math.PI + 0.3, Math.min(-0.3, a));
+        for (let k = 0; k < 4; k++) leaf(x + rnd(-10, 10), y + rnd(-10, 10), dead);
+        if (depth < 3 && Math.random() < 0.05) grow(x, y, len * 0.5, dead, depth + 1);
+        if (y < 4) break;
+      }
+    };
+    const roots = [X0 + 0.5, cx(1), cx(5), dx0 - 0.6, dx1 + 0.6, cx(9), cx(16), cx(23), cx(25), cx(29), X1 - 0.5];
+    for (const rx of roots) for (let k = 0; k < 3; k++) grow(px(rx + rnd(-0.6, 0.6)), chh, rnd(40, 110), Math.random() < 0.35);
+    g2.clearRect(px(dx0), py(dh), (dx1 - dx0) * ppm, dh * ppm);   // nothing over the doorway
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const over = add(new THREE.Mesh(new THREE.PlaneGeometry(XW, TOP), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })), false);
+    over.position.set(XM, TOP / 2, F + 0.03);
+  }
+
+  // ---------------- a figure in an upstairs window. Look straight at it and it's gone.
+  {
+    const fc2 = document.createElement('canvas'); fc2.width = 128; fc2.height = 256;
+    const g2 = fc2.getContext('2d'); g2.fillStyle = '#000';
+    g2.beginPath(); g2.ellipse(64, 52, 20, 25, 0, 0, 7); g2.fill();                                   // head
+    g2.beginPath(); g2.moveTo(42, 48); g2.quadraticCurveTo(30, 120, 36, 170); g2.lineTo(92, 170); g2.quadraticCurveTo(98, 120, 86, 48); g2.fill();   // long hair
+    g2.beginPath(); g2.moveTo(46, 90); g2.quadraticCurveTo(64, 80, 82, 90); g2.lineTo(104, 256); g2.lineTo(24, 256); g2.fill();          // gown
+    const ft = new THREE.CanvasTexture(fc2);
+    const fig = add(new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.24), new THREE.MeshBasicMaterial({ map: ft, transparent: true, depthWrite: false })), false);
+    fig.visible = false;
+    outdoor.figure = { mesh: fig, spots: litSpots, t: rnd(4, 9), stare: 0 };
+  }
+
+  // ---------------- low mist creeping over the lawn
+  {
+    const mc = document.createElement('canvas'); mc.width = mc.height = 128;
+    const g2 = mc.getContext('2d');
+    for (let i = 0; i < 26; i++) { const x = rnd(20, 108), y = rnd(40, 88), r = rnd(14, 36), gr = g2.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128); }
+    const mt = new THREE.CanvasTexture(mc);
+    outdoor.mist = [];
+    for (let i = 0; i < (Q.props === 'few' ? 5 : 11); i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, color: 0x8a96a8, transparent: true, opacity: 0.5, depthWrite: false }));
+      const x = rnd(X0 + 3, X1 - 3), z = rnd(F + 3, cz(29));
+      s.scale.set(rnd(7, 11), rnd(2.2, 3.2), 1); s.position.set(x, 0.6, z); grp.add(s);
+      outdoor.mist.push({ s, x, ph: rnd(0, 6) });
+    }
+  }
 
   // ---------------- the fountain in the middle of the drive: a round stone basin of black water
   const fr = 26, fc = DC, fxp = cx(fc), fzp = cz(fr);
@@ -744,10 +883,27 @@ function updateOutdoors(dt) {
   scene.fog.density = Q.fog + (Q.fogOut - Q.fog) * o;
   scene.fog.color.copy(FOG_IN).lerp(FOG_OUT, o);
   scene.background.copy(BG_IN).lerp(BG_OUT, o);
-  outdoor.moon.intensity = o * (0.55 + stormFlash * 5);
+  outdoor.moon.intensity = o * (0.85 + stormFlash * 5);
   outdoor.moonSpr.position.set(camera.position.x - 34, camera.position.y + 38, camera.position.z + 62);
   outdoor.moonSpr.visible = o > 0;
   outdoor.warm.emissiveIntensity = 0.75 + Math.sin(time * 3.1) * 0.08 + Math.sin(time * 11.7) * 0.06;
+  outdoor.red.emissiveIntensity = 0.6 + Math.sin(time * 1.3) * 0.25 + (Math.random() < 0.03 ? -0.5 : 0);
+  for (const m of outdoor.mist) m.s.position.x = m.x + Math.sin(time * 0.05 + m.ph) * 3;
+  // the figure in the window: there when you glance, gone when you stare
+  const fg = outdoor.figure;
+  if (fg && fg.spots.length) {
+    const fm = fg.mesh;
+    if (fm.visible) {
+      const dx = fm.position.x - camera.position.x, dy = fm.position.y - camera.position.y, dz = fm.position.z - camera.position.z, d = Math.hypot(dx, dy, dz);
+      camera.getWorldDirection(fwd);
+      const dot = (fwd.x * dx + fwd.y * dy + fwd.z * dz) / d;
+      fg.stare = o > 0.5 && dot > 0.985 && d < 45 ? fg.stare + dt : Math.max(0, fg.stare - dt * 0.5);
+      if (fg.stare > 0.7) { fm.visible = false; fg.stare = 0; fg.t = rnd(14, 30); if (sound.ready) sound.whisper(sound.fx, 0.3); }
+    } else if (o > 0.5 && state === 'playing' && (fg.t -= dt) <= 0) {
+      const sp = fg.spots[(Math.random() * fg.spots.length) | 0];
+      fm.position.set(sp.x, sp.y - sp.h / 2 + 0.62, sp.z); fm.rotation.y = sp.ry; fm.visible = true;
+    }
+  }
   if (sound.ready) sound.setOutdoor(o);
   // rain falls around you, only on the outside of the house
   const rain = outdoor.rain;
