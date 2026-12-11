@@ -22,6 +22,7 @@
 //  h  wind chimes (duck under them: sneak) w  puddle (splashes)
 //  q  squeaky toy                          j  telephone (rings! answer it fast)
 //  r  gramophone  /  m  music box: play them to lure her away
+// The crypt (third grid) lies under the graveyard and the house, reached only through secret passages.
 export const S = 2.6;    // cell size (m)
 export const H = 3.2;    // room height (m)
 export const FH = 3.4;   // floor-to-floor height (m)
@@ -119,6 +120,52 @@ export const FLOORS = [
       '                               ',
     ],
   },
+  {
+    name: 'Crypt',
+    rows: [
+      '                               ',
+      '                 ###########   ',
+      '                 #.........#   ',
+      '                 #.......K.#   ',
+      '                 #.........#   ',
+      '                 #........O#   ',
+      '                 #.b.......#   ',
+      '               ###.........#   ',
+      '               #.....#######   ',
+      '     #######   #.#####         ',
+      '     #.....#   #.#             ',
+      '     #....O#####.#             ',
+      '     #.m.........#             ',
+      '     #...q.#####.#             ',
+      '     #.....#   #.#             ',
+      '     #######   #x#             ',
+      '               #.#             ',
+      '               #.#             ',
+      '               #.#             ',
+      '               #x#             ',
+      '               #.#             ',
+      '               #.#             ',
+      '            ####.###           ',
+      '            #......#           ',
+      '            #O.....#           ',
+      '            #....g.#    ###### ',
+      '            #......######....# ',
+      '            #........x.......# ',
+      '            #......######....# ',
+      '            #.K....#    ###### ',
+      '            #......#           ',
+      '            ##..w..#           ',
+      '             #.w...#           ',
+      '             #...w.#           ',
+      '             #.w...#           ',
+      '             #######           ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+      '                               ',
+    ],
+  },
 ];
 
 // Room names for hints and the mini map: [floor, firstRow, lastRow, firstCol, lastCol, name]
@@ -131,6 +178,7 @@ export const ROOMS = [
   [1, 7, 9, 1, 29, 'upstairs corridor'],
   [1, 11, 15, 1, 5, 'upstairs nursery'], [1, 11, 13, 7, 17, 'gallery'], [1, 11, 15, 19, 23, 'sewing room'], [1, 11, 15, 25, 29, 'chapel'],
   [1, 14, 21, 7, 17, 'balcony over the foyer'],
+  [2, 2, 8, 16, 26, 'crypt chapel'], [2, 9, 22, 16, 16, 'tunnel'], [2, 10, 14, 6, 15, "Lily's tomb"], [2, 31, 34, 13, 18, 'flooded cistern'], [2, 23, 30, 13, 18, 'ossuary'], [2, 27, 27, 19, 24, 'catacombs'], [2, 26, 28, 25, 28, 'mausoleum vault'],
   [0, 25, 29, 18, 29, 'graveyard'], [0, 23, 29, 1, 29, 'front lawn'], [0, 30, 30, 0, 30, 'front gate'], [0, 33, 40, 12, 12, 'jetty'], [0, 31, 40, 0, 30, 'beach'], [1, 17, 21, 1, 5, "servants' quarters"], [1, 17, 21, 19, 29, 'playroom'],
 ];
 

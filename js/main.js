@@ -114,7 +114,8 @@ const ROWS = G[0].length, COLS = G[0][0].length;
 const key = (f, r, c) => (f * 100 + r) * 100 + c;
 const rc = (r, c) => r * 1000 + c;
 const ch = (f, r, c) => { if (f < 0 || f >= NF || r < 0 || c < 0 || r >= ROWS || c >= COLS) return '#'; const t = G[f][r][c]; return t === ' ' ? '#' : t; };
-const cx = c => c * S, cz = r => r * S, fy = f => f * FH;
+const CRYPT = 2, CRYPT_Y = -4.6;   // the crypt is floor 2, but it lies underground
+const cx = c => c * S, cz = r => r * S, fy = f => f === CRYPT ? CRYPT_Y : f * FH;
 const cellOf = (x, z) => [Math.round(z / S), Math.round(x / S)];
 const FLOORISH = '.xlvKbgwqh';
 
@@ -139,6 +140,7 @@ const front = { trapped: false, escaped: false };
 G[0][exitCell[1]][exitCell[2]] = 'e';            // 'e' = open doorway, 'E' = shut and locked
 const KEYS_NEEDED = 3;
 keyCands.sort(() => Math.random() - 0.5);
+keyCands.splice(0, keyCands.length, ...keyCands.filter(k => k[0] !== CRYPT));   // keys stay in the house
 // make sure at least one key is on each floor
 const keyCells = [keyCands.find(k => k[0] === 0), keyCands.find(k => k[0] === 1)];
 for (const k of keyCands) if (keyCells.length < KEYS_NEEDED && !keyCells.includes(k)) keyCells.push(k);
@@ -186,7 +188,7 @@ function roomAt(f, x, z) {
 
 // height of the ground at (x,z) for someone on floor f
 function groundAt(x, z, f) {
-  const [r, c] = cellOf(x, z), st = stairAt(r, c);
+  const [r, c] = cellOf(x, z), st = f === CRYPT ? null : stairAt(r, c);
   if (!st) return { y: fy(f), f };
   const y = stairProgress(st, x, z) * FH;
   return { y, f: y > FH / 2 ? 1 : 0 };
@@ -273,8 +275,8 @@ function buildWorld() {
   for (let f = 0; f < NF; f++) {
     const cells = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if ('#E'.includes(G[f][r][c])) cells.push([r, c]);
-    const h = f < NF - 1 ? FH : H;
-    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(S, h, S), wallMat, cells.length);
+    const h = f === 0 ? FH : H;
+    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(S, h, S), f === CRYPT ? cryptWallMat : wallMat, cells.length);
     cells.forEach(([r, c], i) => { m.makeTranslation(cx(c), fy(f) + h / 2, cz(r)); walls.setMatrixAt(i, m); });
     walls.castShadow = walls.receiveShadow = true;
     scene.add(walls);
@@ -283,11 +285,11 @@ function buildWorld() {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('herringbone_parquet', COLS, HR, {}, TX.floor(COLS / 1.3, HR / 1.3)));
   ground.rotation.x = -Math.PI / 2; ground.position.set(mx, 0, mz); ground.receiveShadow = true; scene.add(ground);
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), pbrMat('ceiling_interior', COLS, HR, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(COLS / 2, HR / 2)));
-  roof.rotation.x = Math.PI / 2; roof.position.set(mx, fy(NF - 1) + H, mz); scene.add(roof);
+  roof.rotation.x = Math.PI / 2; roof.position.set(mx, fy(1) + H, mz); scene.add(roof);
   // between floors: per-cell ceiling tiles below and floor tiles above, with holes over the stairs
   const tileFloorMat = pbrMat('herringbone_parquet', 1, 1, {}, TX.floor(1, 1));
   const tileCeilMat = pbrMat('ceiling_interior', 1, 1, { normalScale: new THREE.Vector2(0.4, 0.4) }, TX.ceiling(1, 1));
-  for (let f = 1; f < NF; f++) {
+  for (let f = 1; f <= 1; f++) {
     const cells = [];
     for (let r = 0; r <= HOUSE_ROW; r++) for (let c = 0; c < COLS; c++) if (!'#E'.includes(G[f][r][c]) && !stairAt(r, c)) cells.push([r, c]);
     const flo = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), tileFloorMat, cells.length);
@@ -340,12 +342,12 @@ function buildWorld() {
       dec.rotation.x = -Math.PI / 2; dec.rotation.z = rnd(0, Math.PI); dec.position.set(x + rnd(-0.3, 0.3), y0 + 0.005, z + rnd(-0.3, 0.3));
       dec.receiveShadow = true; scene.add(dec);
     }
-    if ('#EeDo '.includes(t) || OUTDOOR.includes(t) || stairAt(r, c)) continue;
+    if ('#EeDo '.includes(t) || OUTDOOR.includes(t) || (f !== CRYPT && stairAt(r, c))) continue;
     for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (ch(f, r + dr, c + dc) !== '#') continue;
       const outer = r + dr === 0 || c + dc === 0 || r + dr === ROWS - 1 || c + dc === COLS - 1;
-      if (outer && Math.random() < 0.4) { buildWindow(f, x, z, dr, dc); continue; }
-      if (Math.random() > 0.14) continue;
+      if (outer && f !== CRYPT && Math.random() < 0.4) { buildWindow(f, x, z, dr, dc); continue; }
+      if (f === CRYPT || Math.random() > 0.14) continue;
       const g = new THREE.Group();
       const frame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.06, 0.06), brass);
       const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.92), paintMats[(Math.random() * 4) | 0]);
@@ -353,7 +355,7 @@ function buildWorld() {
       g.position.set(x + dc * (S / 2 - 0.04), y0 + 1.75, z + dr * (S / 2 - 0.04));
       g.rotation.y = Math.atan2(-dc, -dr);
       g.rotation.z = rnd(-0.06, 0.06);
-      scene.add(g);
+      scene.add(g); wallPics.push({ g, f, dr, dc });
     }
     for (const [dr, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       if (ch(f, r + dr, c) !== '#' || ch(f, r, c + dc) !== '#' || Math.random() > 0.5) continue;
@@ -365,7 +367,9 @@ function buildWorld() {
     }
   }
   buildStairs();
+  buildCrypt();
   buildOutdoors();
+  buildPassages();
   buildGrandChandelier();
   placeProps();
   decorate();
@@ -431,7 +435,7 @@ function buildStairs() {
   if (carpet.length) mk(carpet, new THREE.MeshStandardMaterial({ color: 0x7a0c10, roughness: 1 }));
   // balustrade around the stairwell upstairs
   const rails = [];
-  for (let f = 1; f < NF; f++) for (const [k] of stairCells) {
+  for (let f = 1; f <= 1; f++) for (const [k] of stairCells) {
     const r = Math.floor(k / 1000), c = k % 1000;
     for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (edgeOpen(r, c, dr, dc, f) || ch(f, r + dr, c + dc) === '#') continue;
@@ -444,6 +448,288 @@ function buildStairs() {
     }
   }
   if (rails.length) mk(rails, darkWood);
+}
+
+// ============================================================ the crypt: under the graveyard and the house
+// Floor 2 of the grid, 4.6 m below the lawn. Nothing reaches it but the secret passages.
+const cryptWallMat = pbrMat('castle_brick_07', 1.2, 1.2, { color: 0x6a6158 });
+function cryptCandles(x, z, n = 3, y = 0, f = CRYPT) {
+  const g = new THREE.Group(); g.position.set(x, fy(f) + y, z); scene.add(g);
+  const flames = [];
+  for (let i = 0; i < n; i++) {
+    const h = rnd(0.1, 0.34), ox = n > 1 ? rnd(-0.2, 0.2) : 0, oz = n > 1 ? rnd(-0.2, 0.2) : 0;
+    const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, h, 7), candleMat); cd.position.set(ox, h / 2, oz); g.add(cd);
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 6), flameMat); fl.position.set(ox, h + 0.03, oz); g.add(fl); flames.push(fl);
+  }
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
+  spr.scale.setScalar(1.1); spr.position.y = 0.35; g.add(spr);
+  lamps.push({ g, grand: false, flames, spr, x, y: fy(f) + y + 0.45, z, f, base: 8, dist: 8, ph: Math.random() * 100, dead: 0, flick: 1 });
+  return g;
+}
+function buildCrypt() {
+  const f = CRYPT, y0 = fy(f), m = new THREE.Matrix4(), cells = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const t = G[f][r][c]; if (t !== ' ' && t !== '#') cells.push([r, c]); }
+  // flagstones underfoot and vaulted stone overhead (one material, so it costs nothing extra)
+  const flo = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), cryptWallMat, cells.length);
+  const cei = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(Math.PI / 2), cryptWallMat, cells.length);
+  cells.forEach(([r, c], i) => { m.makeTranslation(cx(c), y0, cz(r)); flo.setMatrixAt(i, m); m.makeTranslation(cx(c), y0 + H, cz(r)); cei.setMatrixAt(i, m); });
+  flo.receiveShadow = true; scene.add(flo, cei);
+  // burial niches in the walls of the tunnels: black hollows stacked three high, skulls looking out
+  const bone = new THREE.MeshStandardMaterial({ color: 0x5a5042, roughness: 0.9 });
+  const hollow = new THREE.MeshBasicMaterial({ color: 0x050403 });
+  const skulls = [], holes = [], bones = [];
+  const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const at = (geo, x, y, z, ry, rx = 0, rz = 0, s = 1) => geo.applyMatrix4(m.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(s, s, s)));
+  for (const [r, c] of cells) {
+    const room = roomAt(f, cx(c), cz(r));
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (ch(f, r + dr, c + dc) !== '#') continue;
+      const ry = Math.atan2(-dc, -dr), wx = cx(c) + dc * (S / 2 - 0.01), wz = cz(r) + dr * (S / 2 - 0.01);
+      const niche = /tunnel|catacomb|tomb|ossuary/.test(room) ? 0.75 : 0.2;
+      if (Math.random() > niche) continue;
+      for (const y of [0.45, 1.2, 1.95]) {
+        holes.push(at(new THREE.PlaneGeometry(1.7, 0.5), wx, y0 + y, wz, ry));
+        for (let k = 0; k < 4; k++) if (Math.random() < 0.6) {
+          const ox = -0.6 + k * 0.4 + rnd(-0.05, 0.05), sx = wx - dr * 0 + Math.cos(ry) * ox, sz = wz + -Math.sin(ry) * ox;
+          const kx = sx - dc * 0.08, kz = sz - dr * 0.08, ky = y0 + y - 0.12, turn = rnd(-0.4, 0.4);
+          skulls.push(at(new THREE.SphereGeometry(0.1, 7, 5).scale(1, 1.05, 1.2), kx, ky, kz, ry + turn, rnd(-0.3, 0.2)));
+          // two black eye sockets and a nose hole, looking out at you
+          const fx2 = -Math.sin(ry + turn), fz2 = -Math.cos(ry + turn), px = Math.cos(ry + turn), pz = -Math.sin(ry + turn);
+          for (const e2 of [-1, 1]) holes.push(at(new THREE.SphereGeometry(0.04, 5, 3), kx - fx2 * 0.095 + px * e2 * 0.042, ky + 0.02, kz - fz2 * 0.1 + pz * e2 * 0.036, 0));
+          holes.push(at(new THREE.SphereGeometry(0.016, 4, 2), kx - fx2 * 0.112, ky - 0.035, kz - fz2 * 0.112, 0));
+        }
+      }
+    }
+    // bones scattered on the floor
+    if (Math.random() < 0.35) for (let k = 0; k < 3; k++) bones.push(at(new THREE.CylinderGeometry(0.018, 0.022, rnd(0.25, 0.45), 5), cx(c) + rnd(-1, 1), y0 + 0.02, cz(r) + rnd(-1, 1), rnd(0, 6), Math.PI / 2));
+  }
+  const bake = (parts, mat) => { if (!parts.length) return; const mesh = new THREE.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g).map(g => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g; })), mat); mesh.userData.noCull = true; scene.add(mesh); };
+  bake(holes, hollow); bake(skulls, bone); bake(bones, bone);
+  // the altar in the crypt chapel: a stone slab, candles, and a chalk circle on the floor
+  const altar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 0.9), cryptWallMat); altar.position.set(cx(22), y0 + 0.5, cz(2) - 0.6); scene.add(altar);
+  addFootprint(cx(22) - 1.1, cx(22) + 1.1, cz(2) - 1.05, cz(2) - 0.15, f);
+  const cc = document.createElement('canvas'); cc.width = cc.height = 256;
+  const c2 = cc.getContext('2d'); c2.strokeStyle = 'rgba(200,190,170,0.55)'; c2.lineWidth = 4;
+  c2.beginPath(); c2.arc(128, 128, 110, 0, Math.PI * 2); c2.stroke(); c2.beginPath(); c2.arc(128, 128, 90, 0, Math.PI * 2); c2.stroke();
+  for (let i = 0; i < 5; i++) { const a = i * Math.PI * 4 / 5 - Math.PI / 2, b = (i + 1) * Math.PI * 4 / 5 - Math.PI / 2; c2.beginPath(); c2.moveTo(128 + Math.cos(a) * 90, 128 + Math.sin(a) * 90); c2.lineTo(128 + Math.cos(b) * 90, 128 + Math.sin(b) * 90); c2.stroke(); }
+  const circle = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cc), transparent: true, depthWrite: false }));
+  circle.position.set(cx(22), y0 + 0.01, cz(4.5)); scene.add(circle);
+  // candles: the only light down here
+  const spots = [[cx(20.6), cz(2) - 0.4, 5, 1.0], [cx(23.4), cz(2) - 0.4, 5, 1.0], [cx(22), cz(6), 4, 0], [cx(16), cz(11), 2, 0], [cx(16), cz(17), 2, 0], [cx(16), cz(21), 1, 0],
+    [cx(8), cz(12), 4, 0], [cx(15), cz(24), 3, 0], [cx(17), cz(29), 3, 0], [cx(22), cz(27), 2, 0], [cx(27), cz(27), 4, 0], [cx(16), cz(33), 2, 0], [cx(19), cz(4), 3, 0]];
+  for (const [x, z, n, y] of spots) cryptCandles(x, z, n, y);
+}
+
+// ============================================================ secret passages
+// Every passage has two ends. Find one (a bookcase that isn't quite flush, a draught behind a panel, the mausoleum
+// door), open it and step through, and you come out at the other end. She can't follow you through them.
+const passages = [];
+const fadeEl = document.createElement('div');
+fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:40';
+document.body.appendChild(fadeEl);
+const passHit = new THREE.MeshBasicMaterial({ visible: false });
+function passageEnd(o) {   // o: { f, x, z, face: [dx, dz] (into the room), kind, open, openLabel, goLabel, arrive }
+  const end = { ...o, open: !!o.open, t: 0 };
+  const g = new THREE.Group(); g.position.set(o.x, fy(o.f), o.z); g.rotation.y = Math.atan2(o.face[0], o.face[1]);
+  (o.f === 0 && o.z > FRONT_Z ? outRoot : scene).add(g);
+  const black = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.15), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  black.position.set(0, 1.08, 0.02);
+  if (o.kind === 'bookcase') {
+    g.add(black);
+    const hinge = new THREE.Group(); hinge.position.set(-0.75, 0, 0.02); g.add(hinge);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.42), darkWood); body.position.set(0.75, 1.15, 0.21); hinge.add(body);
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 2.12), new THREE.MeshStandardMaterial({ map: TX.bookcase(), roughness: 0.85 })); front.position.set(0.75, 1.15, 0.422); hinge.add(front);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.48), darkWood); crown.position.set(0.75, 2.33, 0.21); hinge.add(crown);
+    end.mover = t => { hinge.rotation.y = -1.25 * t; };
+  } else if (o.kind === 'panel') {
+    g.add(black);
+    const panel = new THREE.Group(); g.add(panel);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 0.06), woodMat); board.position.set(0, 1.15, 0.03); panel.add(board);
+    for (const y of [0.6, 1.65]) { const mold = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 0.03), darkWood); mold.position.set(0, y, 0.07); panel.add(mold); }
+    end.mover = t => { panel.position.x = 1.25 * t; };
+  } else if (o.kind === 'steps') {   // worn stone steps climbing up into a black arch
+    g.add(black); black.position.z = -0.25;
+    for (let i = 0; i < 5; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2 * (i + 1), 0.3), cryptWallMat); st.position.set(0, 0.1 * (i + 1), 0.9 - i * 0.28); g.add(st); }
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.5), cryptWallMat); arch.position.set(0, 2.35, 0); g.add(arch);
+    end.mover = () => {};
+  } else if (o.kind === 'tomb') {   // a rusted iron door in the mausoleum's arch, with nothing but dark behind it
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.6), new THREE.MeshBasicMaterial({ color: 0x020202 })); dark.position.set(0, 1.4, 0.01); g.add(dark);
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.7, metalness: 0.6 });
+    const hinge = new THREE.Group(); hinge.position.set(-0.65, 0, 0.06); g.add(hinge);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.05), iron); leaf.position.set(0.65, 1.4, 0); hinge.add(leaf);
+    for (const y of [0.5, 1.4, 2.3]) { const band = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.08), iron); band.position.set(0.65, y, 0.03); hinge.add(band); }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 14), brass); ring.position.set(1.1, 1.25, 0.08); hinge.add(ring);
+    end.mover = t => { hinge.rotation.y = -1.7 * t; };
+  } else end.mover = () => {};
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.6), passHit);
+  hit.position.set(0, 1.15, 0.3); hit.userData = { type: 'passage', end }; g.add(hit);
+  interactables.push(hit);
+  end.g = g;
+  return end;
+}
+function addPassage(a, b) {
+  for (const o of [a, b]) if (o.z < FRONT_Z) { const [r, c] = cellOf(o.x - o.face[0] * 0.5, o.z - o.face[1] * 0.5); propCells.add(key(o.f, r, c)); }   // keep furniture out of the way
+  const A = passageEnd(a), B = passageEnd(b); A.other = B; B.other = A; passages.push(A, B); }
+function buildPassages() {
+  const mzX = cx(30) - S / 2 - 1.5;   // the mausoleum, see buildOutdoors
+  addPassage(
+    { f: 0, x: mzX - 1.5, z: cz(27), face: [-1, 0], kind: 'tomb', openLabel: 'The mausoleum door is rusted shut… force it', goLabel: 'Go down into the dark', arrive: 'You climb out into the graveyard. The rain has not stopped.' },
+    { f: CRYPT, x: cx(28) + S / 2 - 0.05, z: cz(27), face: [-1, 0], kind: 'steps', open: true, goLabel: 'Climb the steps to the mausoleum', arrive: 'Stone steps, worn hollow. The air down here is cold and wet, and smells of earth.' });
+  addPassage(
+    { f: 0, x: cx(27), z: cz(1) - S / 2 + 0.02, face: [0, 1], kind: 'bookcase', openLabel: 'This bookcase isn\'t flush with the wall… pull it', goLabel: 'Squeeze through the gap behind the bookcase', arrive: 'Behind the bookcase: the library, warm and quiet. Nobody saw you.' },
+    { f: CRYPT, x: cx(25), z: cz(2) - S / 2 + 0.05, face: [0, 1], kind: 'steps', open: true, goLabel: 'Climb the narrow stair', arrive: 'A narrow stair down into the dark. Candles are burning down here. Someone lit them.' });
+  addPassage(
+    { f: 1, x: cx(29) + S / 2 - 0.02, z: cz(3), face: [-1, 0], kind: 'panel', openLabel: 'A draught behind this panel… slide it', goLabel: 'Crawl into the servants\' passage', arrive: 'The servants\' passage drops you out in the attic.' },
+    { f: 0, x: cx(1) - S / 2 + 0.02, z: cz(19), face: [1, 0], kind: 'panel', openLabel: 'A draught behind this panel… slide it', goLabel: 'Crawl into the servants\' passage', arrive: 'Down through the walls, and out into the pantry.' });
+}
+function openPassage(end) {
+  if (end.open) return;
+  for (const e of [end, end.other]) if (!e.open) { e.open = true; e.anim = 0; }
+  sound.creak(0.6, sound.fx, true); makeNoise(end.x, end.z, 6, 'door', end.f);
+}
+function travel(end) {
+  const dest = end.other;
+  if (dest.kind === 'tomb' && front.trapped && !front.escaped) { sound.locked(); toast('The mausoleum door has been chained shut from outside. You can hear the rain on it.', 3); return; }
+  fadeEl.style.opacity = '1'; P.grabbed = 0.9; sound.creak(0.4);
+  if (!dest.open) { dest.open = true; dest.anim = 0; }
+  setTimeout(() => {
+    P.f = dest.f; P.y = fy(dest.f);
+    P.pos.set(dest.x + dest.face[0] * (dest.kind === 'steps' ? 1.6 : 1.0), 0, dest.z + dest.face[1] * (dest.kind === 'steps' ? 1.6 : 1.0));
+    P.yaw = Math.atan2(-dest.face[0], -dest.face[1]); P.pitch = 0;
+    resolve(P.pos, 0.32, P.f);
+    if (L.state === 'chase') { L.state = 'search'; L.searchT = 6; L.path = []; }   // she loses you in the walls
+    setTimeout(() => { fadeEl.style.opacity = '0'; toast(dest.arrive, 3.5); }, 250);
+  }, 480);
+}
+function updatePassages(dt) {
+  for (const p of passages) if (p.open && (p.anim ?? 1) < 1) { p.anim = Math.min(1, p.anim + dt * 0.8); p.mover(p.anim); }
+  // a draught you can hear: a soft whisper of air when you stand near a closed one
+  if (state === 'playing' && Math.random() < dt * 0.25) for (const p of passages) if (!p.open && p.f === P.f && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 4 && sound.ready) { sound.oneShot(p.x, fy(p.f) + 1, p.z, d => sound.whisper(d, 0.15)); break; }
+}
+
+
+// ============================================================ environmental horror
+// Every half a minute or so, while she isn't hunting you, the house does something on its own.
+// Nothing here can hurt you. It's only there so you never quite relax.
+const wallPics = [];   // paintings on the walls: { g, f, dr, dc }
+const horror = { t: 30, writing: [], falling: [] };
+const BLOOD = ['SHE SEES YOU', 'COUNT WITH ME', 'GET OUT', 'LILY', 'WHERE ARE YOU', 'DON\'T LOOK BACK', 'SHE IS BEHIND YOU'];
+function bloodTex(text) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'); g.font = 'bold 64px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const words = text.split(' '), lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [text];
+  lines.forEach((ln, i) => {
+    const y = 128 + (i - (lines.length - 1) / 2) * 76;
+    g.fillStyle = 'rgba(90,4,4,0.92)'; g.fillText(ln, 256 + rnd(-4, 4), y);
+    // drips running down from the letters
+    const w = g.measureText(ln).width;
+    for (let k = 0; k < 9; k++) { const x = 256 - w / 2 + Math.random() * w, l = rnd(10, 70); g.fillRect(x, y + 18, rnd(2, 5), l); g.beginPath(); g.arc(x + 2, y + 18 + l, 3.5, 0, Math.PI * 2); g.fill(); }
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const behind = () => [Math.sin(P.yaw), Math.cos(P.yaw)];   // the direction at your back
+function wallBehind(maxCells = 4) {
+  const [bx, bz] = behind();
+  const [dr, dc] = Math.abs(bx) > Math.abs(bz) ? [0, Math.sign(bx)] : [Math.sign(bz), 0];
+  let [r, c] = cellOf(P.pos.x, P.pos.z);
+  for (let i = 0; i < maxCells; i++) {
+    if (ch(P.f, r + dr, c + dc) === '#') return { r, c, dr, dc };
+    if (ch(P.f, r + dr, c + dc) !== '.' && i > 0) return null;
+    r += dr; c += dc;
+  }
+  return null;
+}
+const HORROR_EVENTS = {
+  lights() {   // every light around you gutters out at once, then comes back one by one
+    const near = lamps.filter(l => l.f === P.f && Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 14);
+    if (!near.length) return false;
+    near.forEach((l, i) => { l.dead = 2.5 + i * 0.6 + rnd(0, 0.8); });
+    sound.oneShot(P.pos.x, fy(P.f) + 2.5, P.pos.z, d => sound.whisper(d, 0.4));
+    return true;
+  },
+  door() {   // a door near you slams by itself
+    let best = null, bd = 99;
+    for (const d of doors.values()) {
+      if (d.f !== P.f || !d.open) continue;
+      const dist = Math.hypot(d.x - P.pos.x, d.z - P.pos.z);
+      if (dist > 3 && dist < 12 && dist < bd) { best = d; bd = dist; }
+    }
+    if (!best) return false;
+    setDoor(best, false); best.angle = best.target;   // slammed, not swung
+    sound.oneShot(best.x, fy(best.f) + 1, best.z, d => { sound.thud(d, 1); sound.crash(0.25, d); });
+    return true;
+  },
+  painting() {   // a painting comes off the wall
+    const cand = wallPics.filter(p => !p.fallen && p.f === P.f && Math.hypot(p.g.position.x - P.pos.x, p.g.position.z - P.pos.z) < 9);
+    if (!cand.length) return false;
+    const p = cand[(Math.random() * cand.length) | 0]; p.fallen = true;
+    horror.falling.push({ p, t: 0, y0: p.g.position.y, floor: fy(p.f) + 0.08 });
+    return true;
+  },
+  writing() {   // words on the wall behind you, there when you turn round
+    if (P.f === CRYPT && Math.random() < 0.5) return false;
+    const w = wallBehind(); if (!w) return false;
+    const txt = BLOOD[(Math.random() * BLOOD.length) | 0];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshBasicMaterial({ map: bloodTex(txt), transparent: true, opacity: 0, depthWrite: false }));
+    m.position.set(cx(w.c) + w.dc * (S / 2 - 0.02), fy(P.f) + rnd(1.2, 1.6), cz(w.r) + w.dr * (S / 2 - 0.02));
+    m.rotation.y = Math.atan2(-w.dc, -w.dr); m.rotation.z = rnd(-0.08, 0.08); m.userData.noCull = true;
+    scene.add(m); horror.writing.push({ m, t: 0 });
+    if (horror.writing.length > 5) { const old = horror.writing.shift(); scene.remove(old.m); old.m.material.map.dispose(); old.m.material.dispose(); old.m.geometry.dispose(); }
+    sound.oneShot(m.position.x, m.position.y, m.position.z, d => sound.whisper(d, 0.35));
+    return true;
+  },
+  knock() {   // three knocks from inside the wall beside you
+    const w = wallBehind(2) || { r: cellOf(P.pos.x, P.pos.z)[0], c: cellOf(P.pos.x, P.pos.z)[1], dr: 0, dc: 1 };
+    sound.knock(cx(w.c) + w.dc * S / 2, fy(P.f) + 1.2, cz(w.r) + w.dr * S / 2);
+    return true;
+  },
+  footsteps() {   // someone walks across the floor above you
+    if (P.f !== 0) return false;
+    const n = 6 + ((Math.random() * 5) | 0);
+    for (let i = 0; i < n; i++) setTimeout(() => state === 'playing' && sound.footstep(0.16 + 0.1 * Math.sin(i / n * Math.PI)), 300 + i * rnd(480, 600));
+    return true;
+  },
+  giggle() {   // a child laughs in the next room
+    const [bx, bz] = behind();
+    sound.oneShot(P.pos.x + bx * 6, fy(P.f) + 1, P.pos.z + bz * 6, d => sound.giggle(d, 0.6));
+    if (Math.random() < 0.5) setTimeout(() => toast('…a child is laughing somewhere.', 2.5, true), 900);
+    return true;
+  },
+  breath() {   // right behind you
+    const [bx, bz] = behind();
+    sound.oneShot(P.pos.x + bx * 0.6, fy(P.f) + 1.7, P.pos.z + bz * 0.6, d => sound.whisper(d, 0.9));
+    return true;
+  },
+  coffin() {   // down in the crypt, stone grinds against stone
+    if (P.f !== CRYPT) return false;
+    const [bx, bz] = behind();
+    sound.oneShot(P.pos.x + bx * 5, fy(P.f) + 0.6, P.pos.z + bz * 5, d => { sound.creak(0.7, d, true); setTimeout(() => sound.moan(d), 1400); });
+    toast('…stone grinds on stone. A lid, sliding.', 3, true);
+    return true;
+  },
+};
+function updateHorror(dt) {
+  for (const h of horror.writing) if (h.t < 1) { h.t = Math.min(1, h.t + dt * 0.4); h.m.material.opacity = h.t * 0.95; }
+  for (let i = horror.falling.length - 1; i >= 0; i--) {
+    const fa = horror.falling[i], g = fa.p.g; fa.t += dt;
+    if (fa.t < 0.35) { g.rotation.z = Math.sin(fa.t * 60) * 0.06; continue; }   // it rattles on its nail first
+    g.position.y = Math.max(fa.floor + 0.45, fa.y0 - 4.9 * (fa.t - 0.35) ** 2);
+    if (g.position.y <= fa.floor + 0.45) {
+      g.rotation.x = -1.2; g.position.x -= fa.p.dc * 0.25; g.position.z -= fa.p.dr * 0.25; g.position.y = fa.floor + 0.2;
+      sound.oneShot(g.position.x, g.position.y, g.position.z, d => sound.crash(0.6, d));
+      horror.falling.splice(i, 1);
+    }
+  }
+  if (state !== 'playing' || P.hidden || L.state === 'chase' || (story.active && story.ch === 1)) return;
+  horror.t -= dt;
+  if (horror.t > 0) return;
+  const names = Object.keys(HORROR_EVENTS);
+  for (let tries = 0; tries < 6; tries++) {
+    const n = P.f === CRYPT && Math.random() < 0.5 ? 'coffin' : names[(Math.random() * names.length) | 0];
+    if (n === horror.last) continue;
+    if (HORROR_EVENTS[n]()) { horror.last = n; break; }
+  }
+  horror.t = rnd(25, 50);
 }
 
 // ============================================================ outside: the front of the house, the lawn, the beach and the sea
@@ -1126,7 +1412,7 @@ const m4b = new THREE.Matrix4(), v3b = new THREE.Vector3(), q4b = new THREE.Quat
 function updateOutdoors(dt) {
   const o = P.f === 0 && !P.hidden ? clamp((P.pos.z - FRONT_Z + S) / S, 0, 1) : 0;
   outdoor.o = o;
-  outRoot.visible = state === 'won' || !(P.f === 1 || P.pos.z < FRONT_Z - 15);
+  outRoot.visible = state === 'won' || !(P.f !== 0 || P.pos.z < FRONT_Z - 15);
   scene.fog.density = Q.fog + (Q.fogOut - Q.fog) * o;
   scene.fog.color.copy(FOG_IN).lerp(FOG_OUT, o);
   scene.background.copy(BG_IN).lerp(BG_OUT, o);
@@ -1697,7 +1983,7 @@ function decorate() {
   const stairIn = (f, x0, x1, z0, z1) => { for (let x = x0; x <= x1; x += 0.6) for (let z = z0; z <= z1; z += 0.6) if (stairAt(...cellOf(x, z))) return true; return false; };
   // a rug in the middle of each room
   ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
-    if (corridors.has(name) || name === SAFE_ROOM.room || name.startsWith('balcony') || r0 > HOUSE_ROW) return;   // no rugs on the lawn
+    if (corridors.has(name) || name === SAFE_ROOM.room || name.startsWith('balcony') || r0 > HOUSE_ROW || f === CRYPT) return;   // no rugs on the lawn or in the crypt
     const w = Math.min((c1 - c0 + 1) * S - 1.6, 4.4), d = Math.min((r1 - r0 + 1) * S - 1.6, 3.2);
     if (w < 1.4 || d < 1.4) return;
     let x = cx((c0 + c1) / 2), z = cz((r0 + r1) / 2);
@@ -1769,7 +2055,7 @@ function decorate() {
   }
   // rooms: a bookcase or two against a free wall
   ROOMS.forEach(([f, r0, r1, c0, c1, name], i) => {
-    if (corridors.has(name) || /bath|chapel|balcony|kitchen|pantry/.test(name) || r0 > HOUSE_ROW) return;
+    if (corridors.has(name) || /bath|chapel|balcony|kitchen|pantry/.test(name) || r0 > HOUSE_ROW || f === CRYPT) return;
     let placed = 0;
     for (let r = r0; r <= r1 && placed < (name === 'library' || name === 'study' ? 3 : 1); r++) for (let c = c0; c <= c1 && placed < (name === 'library' || name === 'study' ? 3 : 1); c++) {
       if ((r === r0 || r === r1 || c === c0 || c === c1) && (r + c + i) % 3 === 0 && free(f, r, c)) { place(i % 3 === 2 ? 'console' : 'bookcase', f, r, c); placed++; }
@@ -1935,6 +2221,26 @@ function cullProps(dt) {
     const dx = o.position.x - cp.x, dy = (o.position.y - cp.y) * 1.5, dz = o.position.z - cp.z;
     o.visible = dx * dx + dy * dy + dz * dz < d2;
   }
+  levelCull();
+}
+// The crypt lies under the house: from down there nothing upstairs can be seen, and from upstairs nothing down
+// there, so draw only the level you're on (the crypt tunnels run right under the busiest rooms).
+let levelSplit = null;
+const levelHidden = new Set(), cullSet = new Set(cullables);
+function levelCull() {
+  if (!levelSplit) {
+    const box = new THREE.Box3();
+    levelSplit = scene.children.filter(o => o !== camera && !o.isLight && o !== outRoot && o !== ladyModel.root && !roamers.some(R => R.g === o)).map(o => {
+      box.setFromObject(o);
+      return [o, box.isEmpty() ? 0 : box.max.y < -0.8 ? 1 : box.min.y > -0.8 ? 0 : -1];
+    }).filter(a => a[1] >= 0);
+  }
+  const inCrypt = P.f === CRYPT;
+  for (const [o, lv] of levelSplit) {
+    const want = (lv === 1) === inCrypt;
+    if (!want) { if (o.visible) { o.visible = false; levelHidden.add(o); } }
+    else if (levelHidden.has(o)) { levelHidden.delete(o); if (!cullSet.has(o)) o.visible = true; }
+  }
 }
 
 // a fixed pool of point lights that follows you around, so the light count never changes
@@ -2080,12 +2386,13 @@ const L = {
 const ladyDist = () => Math.hypot(P.pos.x - L.pos.x, P.pos.z - L.pos.z, (P.y - L.y) * 1.5);
 
 const LADY_MODEL = 'assets/ghosts-hooded-horror-woman.glb';
+const LADY_H = 2.5;   // she's tall: a head and a half above you, stooping under the doorframes
 const ladyModel = { mixer: null, action: null, root: null, headY: 1.98 };
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(LADY_MODEL).then(gltf => {
   const model = gltf.scene;
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model, true), size = box.getSize(new THREE.Vector3());
-  const s = 1.9 / size.y; model.scale.setScalar(s);
+  const s = LADY_H / size.y; model.scale.setScalar(s);
   model.position.set(-(box.min.x + box.max.x) / 2 * s, -box.min.y * s, -(box.min.z + box.max.z) / 2 * s);
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -2094,7 +2401,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(LADY_MODEL).then(gl
   });
   lady.body.children.forEach(c => { c.visible = false; });
   lady.body.add(model);
-  ladyModel.root = model; ladyModel.headY = 1.78;
+  ladyModel.root = model; ladyModel.headY = 1.78 * LADY_H / 1.9;
   ladyModel.head = model.getObjectByName('Head_18') || null;
   possess(model);
   if (gltf.animations.length) {
@@ -2416,6 +2723,7 @@ function findFocus() {
 function interact() {
   const f = focus; if (!f) return;
   if (f.type === 'story') { if (f.it.kind === 'note') readNote(f.it); else takeItem(f.it); return; }
+  if (f.type === 'passage') { if (f.end.open) travel(f.end); else openPassage(f.end); return; }
   if (f.type === 'circle') {
     if (story.active && story.items.has('locket') && !story.ended) endingRest();
     else if (story.active) toast('A circle of salt and candles. Something belongs here.', 2.5);
@@ -2510,7 +2818,7 @@ function throwItem() {
   projectiles.push({ kind, mesh, pos, vel: dir.multiplyScalar(11).add(new THREE.Vector3(0, 2, 0)), bounces: 0, life: 6, spin: new THREE.Vector3(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)) });
   sound.swish();
 }
-const levelOf = y => clamp(y >= FH - 0.15 ? 1 : 0, 0, NF - 1);
+const levelOf = y => y < -1 ? CRYPT : y >= FH - 0.15 ? 1 : 0;
 function solidAt(f, x, z, y) {
   const [r, c] = cellOf(x, z);
   if (stairAt(r, c)) return false;
@@ -2890,7 +3198,7 @@ const ROAMER_TYPES = {
 };
 const roamers = [];
 function alertLady(x, z, f, why) {
-  if (state !== 'playing' || (story.active && story.ch === 1)) return;
+  if (state !== 'playing' || (story.active && story.ch === 1) || f === CRYPT) return;
   L.lastKnown.set(x, fy(f), z); L.lastKnownF = f;
   if (L.state !== 'chase') { L.state = 'investigate'; L.path = pathTo(f, x, z); L.grace = 0; }
   lastHeard = { x: L.pos.x, z: L.pos.z, f: L.f, t: time };
@@ -2898,7 +3206,7 @@ function alertLady(x, z, f, why) {
 }
 function randomCell(f, minDist, maxDist = 999) {
   for (let i = 0; i < 80; i++) {
-    const ff = f ?? ((Math.random() * NF) | 0), r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
+    const ff = f ?? ((Math.random() * 2) | 0), r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
     if (!'.lxgwqhbv'.includes(ch(ff, r, c)) || stairAt(r, c) || (story.active && roomAt(ff, cx(c), cz(r)) === SAFE_ROOM.room)) continue;
     const d = Math.hypot(cx(c) - P.pos.x, cz(r) - P.pos.z) + (ff !== P.f ? 8 : 0);
     if (d < minDist || d > maxDist) continue;
@@ -3107,7 +3415,7 @@ function makeNoise(x, z, radius, kind, f = P.f) {
   if (story.active && story.ch === 1) { if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1)); return; }
   if (playerSafe() && kind !== 'lure' && kind !== 'world' && kind !== 'throw') radius *= 0.35;   // the chapel muffles you
   if (kind !== 'lure' && kind !== 'world' && kind !== 'throw') P.noise = Math.max(P.noise, clamp(radius / 18, 0, 1));
-  if (state !== 'playing') return;
+  if (state !== 'playing' || f === CRYPT) return;   // the earth swallows every sound down there
   const d = Math.hypot(x - L.pos.x, z - L.pos.z, fy(f) - L.y);
   // sound carries through floors, but much weaker
   const eff = f !== L.f ? radius * 0.45 : los(f, L.pos.x, L.pos.z, x, z) ? radius : radius * 0.65;
@@ -3155,7 +3463,7 @@ function pickWander() {
   for (let i = 0; i < 40; i++) {
     let f, r, c;
     if (Math.random() < 0.4) { const [pr, pc] = cellOf(P.pos.x, P.pos.z); f = P.f; r = pr + ((Math.random() * 11) | 0) - 5; c = pc + ((Math.random() * 11) | 0) - 5; }
-    else { f = (Math.random() * NF) | 0; r = (Math.random() * ROWS) | 0; c = (Math.random() * COLS) | 0; }
+    else { f = (Math.random() * 2) | 0; r = (Math.random() * ROWS) | 0; c = (Math.random() * COLS) | 0; }
     if (!ladyPassable(f, r, c) || ch(f, r, c) === 'D' || stairAt(r, c)) continue;
     const p = pathTo(f, cx(c), cz(r));
     if (p.length > 3) return p;
@@ -3326,6 +3634,7 @@ function promptText(f) {
       if (story.active) return story.ch >= 5 ? `[${k}] Run out into the night` : 'Front door (locked)';
       return P.keys >= KEYS_NEEDED ? `[${k}] Unlock and escape` : `[${k}] Front door (${P.keys}/${KEYS_NEEDED} keys)`;
     case 'story': return f.it.kind === 'note' ? `[${k}] Read: ${f.it.title}` : `[${k}] Take ${f.it.title}`;
+    case 'passage': return f.end.open ? `[${k}] ${f.end.goLabel}` : `[${k}] ${f.end.openLabel}`;
     case 'circle': return story.active ? (story.items.has('locket') ? `[${k}] Lay the locket in the circle` : 'A circle of salt and candles') : '';
   }
   return '';
@@ -3339,7 +3648,7 @@ function repelWithCharm() {
   if (P.hidden) unhide();
   // she vanishes somewhere far away and needs a moment
   for (let i = 0; i < 200; i++) {
-    const f = (Math.random() * NF) | 0, r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
+    const f = (Math.random() * 2) | 0, r = (Math.random() * ROWS) | 0, c = (Math.random() * COLS) | 0;
     if (!ladyPassable(f, r, c) || stairAt(r, c) || ch(f, r, c) === 'D') continue;
     if (Math.hypot(cx(c) - P.pos.x, cz(r) - P.pos.z) + Math.abs(f - P.f) * 10 < 25) continue;
     L.pos.set(cx(c), 0, cz(r)); L.f = f; L.y = fy(f); break;
@@ -3517,6 +3826,8 @@ function updatePlayer(dt) {
 
 let lightSortT = 0, activeLamps = [];
 function updateWorld(dt) {
+  updatePassages(dt);
+  updateHorror(dt);
   for (const d of doors.values()) { d.angle += (d.target - d.angle) * Math.min(1, dt * 5); d.pivot.rotation.y = d.angle; }
   for (const b of bottles) if (b.kicked) for (const it of b.items) {
     if (Math.abs(it.vx) + Math.abs(it.vz) < 0.01) continue;
@@ -3858,5 +4169,5 @@ function loop() {
 loop();
 
 // debug hook for testing
-window.__game = { renderer, GFX, Q, roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
+window.__game = { passages, horror, HORROR_EVENTS, renderer, GFX, Q, roamers, updateRoamers, alertLady, voices, speakFrom, nearbySource, react, story, beginStory, showChapter, closeOverlay, storyCheck, startGame, safeDoor, inChapel, playerSafe, roomAt, propInstances, save, coins, useHint, openStore, pickups, projectiles, throwItem, usePress, useRelease, setHeld, keysDown, getFocus: () => focus, getListening: () => listening, findFocus, P, L, G, runs, stairAt, bfs, nodeAt, phones, lures, armors, chimes, toys, bottles, ladyModel, doors, keyItems, camera, explored, lamps, state: () => state, setState: s => { state = s; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { time += dt; if (state === 'playing') { updatePlayer(dt); updateLady(dt); updateStory(dt); updateRoamers(dt); } updateWorld(dt); updateOutdoors(dt); cullT = 0; cullProps(dt); scene.updateMatrixWorld(); updateHud(dt); } } };
