@@ -40,8 +40,7 @@ export const PROP_MODELS = {
   o_wallfountain: { box: [1.3, 2.2, 1.0] },
   o_scarecrow:    { box: [1.9, 2.4, 0.5] },
   o_deadtree:     { box: [5.5, 6.5, 4.5] },
-  o_car:          { box: [2.0, 1.45, 5.1] },
-  o_streetlamp:   { box: [0.45, 3.9, 0.42] },
+  o_boat:         { box: [1.7, 0.95, 4.3] },
 };
 
 export const PROP_CREDITS = [
@@ -56,7 +55,7 @@ export const PROP_CREDITS = [
   ['Skull Candle', 'Rickerson.Martines.Aparecido'], ['Cauldron', 'DarrenMcnerney3D'], ['Old Fantasy Potions', 'Muko_Art'],
   ['Halloween Pumpkin - low poly', 'KarolinaRenkiewicz'], ['Ghost Raven', 'ASanches'], ['Spider', 'iamlookingforthebathroom'],
   ['Old Fountain', 'lpfeffer'], ['Stone Fountain', 'Ro_mulus'], ['Scarecrow', 'ahmagh2e'], ['Dead Tree', 'MaX3Dd'],
-  ['Abandoned Car - Hudson Hornet', 'roh3d'], ['Victorian street lamp', 'pgonarg'],
+  ['Old Boat', 'donnichols'], ['Tropical Plants Pack M02P', 'mozzarellaARC'], ['Jungle Tree', 'kirsula228'],
 ];
 
 // [model, floor, row, col, options]

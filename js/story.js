@@ -7,7 +7,7 @@
 export const CHAPTERS = {
   1: {
     title: 'Arrival',
-    text: 'The solicitor said the house was yours now. Mother had died here, alone, and no one else would take it.\n\nTwenty years since you last walked up this drive. The night Lily disappeared, the night Father packed the car in the rain.\n\nYour car died at the gate. The front doors of the house are standing open, as if someone is expecting you.',
+    text: 'The solicitor said the house was yours now. Mother had died here, alone, and no one else would take it.\n\nTwenty years since you last saw this island. The night Lily disappeared, the night Father rowed you both away in the rain.\n\nThe boatman would not stay. He left you on the jetty and rowed off into the dark. Up the beach, the front doors of the house are standing open, as if someone is expecting you.',
   },
   2: {
     title: 'The Nursery',

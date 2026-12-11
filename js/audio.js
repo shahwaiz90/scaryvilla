@@ -105,6 +105,12 @@ export class Sound {
     const rn = this.noise(), rhp = this._filt('highpass', 1200), rlp = this._filt('lowpass', 7000), rg = this._gain(0.022);
     rn.connect(rhp); rhp.connect(rlp); rlp.connect(rg); rg.connect(this.dry); rn.start(0, 0.7);
     this.rainG = rg; this.rainLP = rlp;
+    // surf on the beach: low rumbling noise that swells and draws back, only heard outside
+    const sn = this.noise(), slp = this._filt('lowpass', 420), sg = this._gain(0), swell = this._gain(0);
+    const sl = this._osc('sine', 0.13), slg = this._gain(0.5), sb = this.ctx.createConstantSource(); sb.offset.value = 0.5;
+    sl.connect(slg); slg.connect(swell.gain); sb.connect(swell.gain); sl.start(); sb.start();
+    sn.connect(slp); slp.connect(swell); swell.connect(sg); sg.connect(this.dry); sn.start(0, 1.3);
+    this.surfG = sg;
     // tension pad (gain driven by lady proximity)
     this.tension = this._gain(0);
     const tl = this._filt('lowpass', 2000);
@@ -118,6 +124,7 @@ export class Sound {
     this._out = o;
     this.rainG.gain.setTargetAtTime(0.022 + o * 0.075, this.now, 0.3);
     this.rainLP.frequency.setTargetAtTime(7000 + o * 5000, this.now, 0.3);
+    if (this.surfG) this.surfG.gain.setTargetAtTime(o * 0.11, this.now, 0.5);
   }
 
   setTension(v) { if (this.ready) this.tension.gain.setTargetAtTime(v * 0.035, this.now, 0.4); }

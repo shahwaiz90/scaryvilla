@@ -46,9 +46,9 @@ const owned = id => save.items[id] || 0;
 const GFX_LEVELS = ['low', 'medium', 'high'];
 const GFX = GFX_LEVELS.includes(save.gfx) ? save.gfx : (isTouch ? 'low' : 'high');
 const Q = {
-  low:    { ratio: 0.75, aa: false, shadows: false, shadowSize: 256, lights: 3, cull: 18, fog: 0.07, fogOut: 0.04, normalMaps: false, smallTex: true, props: 'few', furniture: false },
-  medium: { ratio: 1, aa: false, shadows: true, shadowSize: 512, lights: 6, cull: 26, fog: 0.055, fogOut: 0.032, normalMaps: true, smallTex: true, props: 'all', furniture: true },
-  high:   { ratio: Math.min(devicePixelRatio, 1.5), aa: true, shadows: true, shadowSize: 1024, lights: 10, cull: 32, fog: 0.045, fogOut: 0.026, normalMaps: true, smallTex: false, props: 'all', furniture: true },
+  low:    { ratio: 0.75, aa: false, shadows: false, shadowSize: 256, lights: 3, cull: 18, fog: 0.07, fogOut: 0.014, normalMaps: false, smallTex: true, props: 'few', furniture: false },
+  medium: { ratio: 1, aa: false, shadows: true, shadowSize: 512, lights: 6, cull: 26, fog: 0.055, fogOut: 0.012, normalMaps: true, smallTex: true, props: 'all', furniture: true },
+  high:   { ratio: Math.min(devicePixelRatio, 1.5), aa: true, shadows: true, shadowSize: 1024, lights: 10, cull: 32, fog: 0.045, fogOut: 0.011, normalMaps: true, smallTex: false, props: 'all', furniture: true },
 }[GFX];
 const FEW_PROPS = new Set(['couch', 'skeleton', 'bathtub', 'corpse', 'coffin', 'doll', 'bed', 'fireplace', 'rocker', 'clock', 'chandelier']);
 const GFX_LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
@@ -123,16 +123,16 @@ const closetCells = new Set();
 const keyCands = [];
 for (let f = 0; f < NF; f++) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const t = G[f][r][c];
-  if (t === 'P') { playerStart = [f, r, c]; G[f][r][c] = exitCell && r > exitCell[1] ? ch(f, r, c - 1) : '.'; }
+  if (t === 'P') { playerStart = [f, r, c]; G[f][r][c] = exitCell && r > exitCell[1] ? ch(f, r - 1, c) : '.'; }
   if (t === 'F') { foyerStart = [f, r, c]; G[f][r][c] = '.'; }
   if (t === 'L') { ladyStart = [f, r, c]; G[f][r][c] = '.'; }
   if (t === 'K') { keyCands.push([f, r, c]); G[f][r][c] = '.'; }
   if (t === 'E') exitCell = [f, r, c];
   if (t === 'O') { closetCells.add(key(f, r, c)); G[f][r][c] = 'W'; }
 }
-// Outside: everything south of the front wall is the lawn and the street (ground floor only).
+// Outside: everything south of the front wall is the lawn, the beach and the sea (ground floor only).
 const HOUSE_ROW = exitCell[1];                   // the row of the front wall
-const OUTDOOR = ',:-~G|HBZ';
+const OUTDOOR = ',:-~G|HBZsJ=%';
 const FRONT_Z = cz(HOUSE_ROW) + S / 2;           // the outside face of the front wall
 // The front doors stand open when you arrive, slam shut once you're inside, and open again when you unlock them.
 const front = { trapped: false, escaped: false };
@@ -446,7 +446,7 @@ function buildStairs() {
   if (rails.length) mk(rails, darkWood);
 }
 
-// ============================================================ outside: the front of the house, the lawn and the street
+// ============================================================ outside: the front of the house, the lawn, the beach and the sea
 const outdoor = { o: 0, moon: null, moonSpr: null, rain: null, rainSpeed: null, scarecrow: null, warm: null };
 // register a collision box on every cell it overlaps (so big things like the car block from any side)
 function addFootprint(x0, x1, z0, z1, f = 0) {
@@ -497,42 +497,84 @@ function buildOutdoors() {
   const paleStone = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.9 });   // weathered, stained stone
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.45, metalness: 0.75 });
 
-  // ---------------- the ground: grass, gravel, pavement and road, one tile per cell
+  // ---------------- the ground: lawn, gravel drive and beach sand, one tile per cell
   const mats = {
-    grass: pbrMat('leafy_grass', 1, 1, { color: 0x75805e }),
+    grass: pbrMat('leafy_grass', 1, 1, { color: 0x6c7a52 }),
     gravel: pbrMat('gravel_floor_02', 1, 1, { color: 0xa8a296 }),
-    pave: pbrMat('asphalt_02', 1, 1, { color: 0xa09e9a }),
-    road: pbrMat('asphalt_02', 1, 1, { color: 0x56565a }),
+    sand: pbrMat('coast_sand_01', 1, 1, { color: 0x9a8f78 }),
   };
   const surfOf = (r, c) => {
     const t = ch(0, r, c);
     if (t === ':' || t === 'G') return 'gravel';
-    if (t === '-') return 'pave';
-    if (t === '~') return 'road';
-    if (t === 'B') return ch(0, r, 1) === '~' ? 'road' : 'pave';
-    return 'grass';
+    if (t === 's' || t === '=' || t === 'J') return 'sand';
+    return t === '%' ? null : 'grass';
   };
-  const tiles = { grass: [], gravel: [], pave: [], road: [] };
-  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) tiles[surfOf(r, c)].push([r, c]);
+  const tiles = { grass: [], gravel: [], sand: [] };
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const k = surfOf(r, c); if (k) tiles[k].push([r, c]); }
   for (const [k, cells] of Object.entries(tiles)) {
     const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), mats[k], cells.length);
     cells.forEach(([r, c], i) => { m4.makeTranslation(cx(c), 0, cz(r)); im.setMatrixAt(i, m4); });
     im.receiveShadow = true; scene.add(im);
   }
-  // the wider world fades into the fog: overgrown fields, and the road running on past the barricades
-  const field = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), pbrMat('leafy_grass', 110, 110, { color: 0x3c4532 }));
-  field.rotation.x = -Math.PI / 2; field.position.set(XM, -0.03, FRONT_Z); field.receiveShadow = true; grp.add(field);
-  const zS0 = cz(31) - S / 2, zS1 = cz(34) + S / 2, roadOut = pbrMat('asphalt_02', 12, 4, { color: 0x58585c });
+  // the island runs on into the fog: jungle floor behind and beside the estate, and the beach running on along the shore
+  const zBeach = cz(31) - S / 2, zShoreOut = cz(33) + S / 2;
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(320, 240), pbrMat('leafy_grass', 110, 80, { color: 0x2c3a26 }));
+  field.rotation.x = -Math.PI / 2; field.position.set(XM, -0.03, zBeach - 120); field.receiveShadow = true; grp.add(field);
+  const sandOut = pbrMat('coast_sand_01', 30, 3, { color: 0x8a816c });
   for (const sx of [-1, 1]) {
-    const rd = new THREE.Mesh(new THREE.PlaneGeometry(32, zS1 - zS0), roadOut);
-    rd.rotation.x = -Math.PI / 2; rd.position.set(sx < 0 ? X0 - 16 : X1 + 16, -0.01, (zS0 + zS1) / 2); rd.receiveShadow = true; grp.add(rd);
+    const sd = new THREE.Mesh(new THREE.PlaneGeometry(130, zShoreOut - zBeach + S), sandOut);
+    sd.rotation.x = -Math.PI / 2; sd.position.set(sx < 0 ? X0 - 65 : X1 + 65, -0.02, (zBeach + zShoreOut + S) / 2 - S / 2); sd.receiveShadow = true; grp.add(sd);
   }
-  // kerbs and a faded line down the middle of the road
-  const zK0 = cz(31) + S / 2, zK1 = cz(34) - S / 2;
-  bake([box(XW + 64, 0.1, 0.2, XM, 0.05, zK0), box(XW + 64, 0.1, 0.2, XM, 0.05, zK1)], stoneMat, false);
-  const dashes = [];
-  for (let x = X0 - 30; x < X1 + 30; x += 4) dashes.push(new THREE.PlaneGeometry(1.8, 0.12).rotateX(-Math.PI / 2).translate(x, 0.012, (zK0 + zK1) / 2));
-  bake(dashes, new THREE.MeshStandardMaterial({ color: 0x9a9070, roughness: 0.9, transparent: true, opacity: 0.6 }), false).receiveShadow = false;
+  // wet sand sloping down under the waves wherever the beach meets the sea
+  const wetSand = pbrMat('coast_sand_01', 1, 1, { color: 0x3e382e }), slopes = [];
+  const slope = (x0, z0, x1, z1, nx, nz) => {   // edge (x0,z0)-(x1,z1) at y 0, falling 1.2 m outwards (nx,nz) to y -0.9
+    const g = new THREE.BufferGeometry(), d = 1.6;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([x0, 0.001, z0, x1, 0.001, z1, x1 + nx * d, -0.9, z1 + nz * d, x0 + nx * d, -0.9, z0 + nz * d], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([x0 / 2.6 + z0 / 2.6, 0, x1 / 2.6 + z1 / 2.6, 0, x1 / 2.6 + z1 / 2.6, 0.6, x0 / 2.6 + z0 / 2.6, 0.6], 2));
+    g.setIndex(nz > 0 || nx < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); slopes.push(g);
+  };
+  const isLand = (r, c) => { const t = ch(0, r, c); return t !== '%' && t !== '='; };
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (!isLand(r, c) || ch(0, r, c) === '=') continue;
+    const x = cx(c), z = cz(r), h = S / 2;
+    if (r + 1 < ROWS && !isLand(r + 1, c)) slope(x - h, z + h, x + h, z + h, 0, 1);
+    if (c + 1 < COLS && !isLand(r, c + 1) && ch(0, r, c + 1) !== '=') slope(x + h, z - h, x + h, z + h, 1, 0);
+    if (c > 0 && !isLand(r, c - 1) && ch(0, r, c - 1) !== '=') slope(x - h, z - h, x - h, z + h, -1, 0);
+  }
+  for (const [xa, xb] of [[X0 - 130, X0], [X1, X1 + 130]]) slope(xa, zShoreOut, xb, zShoreOut, 0, 1);
+  bake(slopes, wetSand, false);
+  // the sea: black water heaving under the moon, as far as the fog lets you see
+  const seaZ0 = cz(33), seaGeo = new THREE.PlaneGeometry(420, 200, Q.props === 'few' ? 60 : 110, 40).rotateX(-Math.PI / 2);
+  seaGeo.translate(XM, -0.32, seaZ0 + 100);
+  const sea = new THREE.Mesh(seaGeo, new THREE.MeshStandardMaterial({ color: 0x122630, roughness: 0.22, metalness: 0.15 }));
+  sea.receiveShadow = true; grp.add(sea);
+  outdoor.sea = { geo: seaGeo, base: Float32Array.from(seaGeo.attributes.position.array), t: 0 };
+  const seabed = new THREE.Mesh(new THREE.PlaneGeometry(420, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1a1a16, roughness: 1 }));
+  seabed.position.set(XM, -1.6, seaZ0 + 100); grp.add(seabed);
+  // surf: a pale line of foam washing up and down the shore
+  const foamParts = [];
+  for (const g of slopes) { const f = g.clone(); f.translate(0, 0.02, 0); foamParts.push(f); }
+  outdoor.foam = bake(foamParts, new THREE.MeshBasicMaterial({ color: 0x8a989e, transparent: true, opacity: 0.08, depthWrite: false }), false);
+  outdoor.foam.receiveShadow = false;
+
+  // the jetty: old planks on posts, running out into the sea to where the boat is tied up
+  const jc = [];
+  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (ch(0, r, c) === '=' || (playerStart[1] === r && playerStart[2] === c)) jc.push([r, c]);
+  const planks = [], posts = [], JW = 2.2;
+  for (const [r, c] of jc) {
+    const x = cx(c), z = cz(r);
+    for (let k = 0; k < 9; k++) { if (Math.random() < 0.04) continue; planks.push(box(JW + rnd(-0.15, 0.15), 0.07, 0.26, x + rnd(-0.06, 0.06), 0.1 + rnd(-0.015, 0.015), z - S / 2 + 0.15 + k * 0.29, rnd(-0.02, 0.02), rnd(-0.04, 0.04), 0)); }
+    for (const s of [-1, 1]) posts.push(place(new THREE.CylinderGeometry(0.12, 0.14, 2.2, 7), x + s * (JW / 2 - 0.05), -0.85, z, rnd(-0.06, 0.06), 0, rnd(-0.06, 0.06)));
+    for (const s of [-1, 1]) planks.push(box(0.14, 0.14, S, x + s * (JW / 2 - 0.05), 0.0, z));
+    addFootprint(x - S / 2, x - JW / 2, z - S / 2, z + S / 2); addFootprint(x + JW / 2, x + S / 2, z - S / 2, z + S / 2);
+  }
+  const jetMat = pbrMat('weathered_brown_planks', 0.5, 0.5, { color: 0x8a7a68 });
+  bake(planks, jetMat); bake(posts, jetMat);
+  const [jr, jcol] = jc[jc.length - 1], jx = cx(jcol), jz = cz(jr);
+  outLantern(jx - JW / 2 + 0.05, 1.6, jz - S, 12, 13);
+  bake([place(new THREE.CylinderGeometry(0.07, 0.08, 1.6, 6), jx - JW / 2 + 0.05, 0.8, jz - S)], darkWood);
+  // the boat you came in, bumping against the end of the jetty
+  outdoor.boat = outProp('o_boat', jx + 2.3, jz + 0.6, 0.12, null);
 
   // ================ the house front: a crumbling Victorian manor
   // Every brick and slate surface shares one material each; UVs are scaled to metres so the bricks stay the same size.
@@ -811,43 +853,21 @@ function buildOutdoors() {
   outLantern(gx0 - 0.35, 3.6, fz, 12, 12); outLantern(gx1 + 0.35, 3.6, fz, 12, 12);
   if (Q.props !== 'few') outProp('raven', gx1 + 0.35, fz, -0.6, null).position.y = 3.95;
 
-  // ---------------- hedges round the lawn and across the road, and barricades closing the street off
+  // ---------------- hedges round the lawn, gone wild
   const hedgeCells = [];
   for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (ch(0, r, c) === 'H') hedgeCells.push([r, c]);
-  const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(S, 2.3, S), pbrMat('leafy_grass', 1, 1, { color: 0x3d5631 }), hedgeCells.length);
-  hedgeCells.forEach(([r, c], i) => { const hy = rnd(0.85, 1.15); m4.compose(v.set(cx(c), 1.15 * hy, cz(r)), q.identity(), new THREE.Vector3(1.02, hy, 1.02)); hedge.setMatrixAt(i, m4); });
+  const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(S, 2.3, S), pbrMat('leafy_grass', 1, 1, { color: 0x34502a }), hedgeCells.length);
+  hedgeCells.forEach(([r, c], i) => { const hy = rnd(0.85, 1.25); m4.compose(v.set(cx(c), 1.15 * hy, cz(r)), q.identity(), new THREE.Vector3(1.02, hy, 1.02)); hedge.setMatrixAt(i, m4); });
   hedge.castShadow = hedge.receiveShadow = true; scene.add(hedge);
-  const stripe = document.createElement('canvas'); stripe.width = 256; stripe.height = 32;
-  const st = stripe.getContext('2d');
-  for (let i = 0; i < 8; i++) { st.fillStyle = i % 2 ? '#e8e2d4' : '#a02218'; st.beginPath(); st.moveTo(i * 32, 32); st.lineTo(i * 32 + 16, 0); st.lineTo(i * 32 + 48, 0); st.lineTo(i * 32 + 32, 32); st.fill(); }
-  const stripeTex = new THREE.CanvasTexture(stripe); stripeTex.colorSpace = THREE.SRGBColorSpace;
-  const boards = [], legs = [];
-  for (let r = HOUSE_ROW + 1; r < ROWS; r++) for (const c of [0, COLS - 1]) {
-    if (ch(0, r, c) !== 'B') continue;
-    const x = cx(c), z = cz(r);
-    for (const y of [0.95, 0.55]) boards.push(box(0.06, 0.24, 2.3, x, y, z));
-    for (const s of [-1, 1]) for (const k of [-1, 1]) legs.push(box(0.06, 1.1, 0.06, x + k * 0.22, 0.55, z + s * 1.0, 0, 0, -k * 0.2));
-  }
-  bake(boards, new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.7 })); bake(legs, darkWood);
 
-  // ---------------- props from Sketchfab: dead trees, the scarecrow, your car, street lamps
+  // ---------------- props from Sketchfab: dead trees on the lawn, the scarecrow
   outProp('o_deadtree', cx(5), cz(24), 0.4, [0.35, 0.35], 1.1);
   outProp('o_deadtree', cx(24), cz(27), 2.1, [0.35, 0.35], 0.95);
-  outProp('o_deadtree', cx(3), cz(28), 4.0, [0.35, 0.35], 0.8);
-  const far = Q.props === 'few' ? [[6, 37.2], [70, 37]] : [[6, 37.2], [27, 37.5], [47, 37], [70, 37.4], [-8, 27], [88, 26]];
-  far.forEach(([x, r], i) => outProp('o_deadtree', x, cz(r), i * 1.7, null, rnd(0.9, 1.3)));
   // the scarecrow: it never seems to be quite where it was, and it always ends up facing you
   const scSpots = [[cx(21), cz(25)], [cx(25), cz(24)], [cx(19), cz(28)]];
   const scg = outProp('o_scarecrow', ...scSpots[0], 0.3, null);
   outdoor.scarecrow = { g: scg, spots: scSpots, i: 0, t: 6 };
-  // the car you came in, dead at the kerb with its bonnet still ticking
-  outProp('o_car', cx(6), cz(32) - 0.4, Math.PI / 2 + 0.06, null);
-  addFootprint(cx(6) - 2.6, cx(6) + 2.6, cz(32) - 1.45, cz(32) + 0.65);
-  for (const [c, r, dz] of [[3, 31, 0.9], [20, 31, 0.9], [11, 34, -0.9], [26, 34, -0.9]]) {
-    const x = cx(c), z = cz(r) + dz;
-    outProp('o_streetlamp', x, z, 0, [0.22, 0.22]);
-    outLantern(x, 3.62, z, 15, 16, 'bare');   // the model has its own lantern; this is the glow and the light
-  }
+  buildJungle(XM, X0, X1);
 
   // ---------------- night sky: moonlight (outside only), a moon, and rain
   outdoor.moon = new THREE.DirectionalLight(0x9fb2dc, 0);
@@ -875,7 +895,106 @@ function buildOutdoors() {
   exitDoor.locks.forEach(([a, b]) => { a.visible = b.visible = false; });
 }
 
-const FOG_IN = new THREE.Color(0x0b0908), FOG_OUT = new THREE.Color(0x121722), BG_IN = new THREE.Color(0x020202), BG_OUT = new THREE.Color(0x0b0f18);
+// ---------------- the jungle: the island has swallowed everything the house doesn't stand on
+// Each plant in a Sketchfab pack becomes a "kit" (its parts merged per material, base at y = 0, a set height), and every
+// copy of it is one instance, so a few thousand plants cost a few dozen draw calls.
+function plantKit(node, height) {
+  node.updateWorldMatrix(true, true);
+  const byMat = new Map(), bb = new THREE.Box3();
+  node.traverse(o => {
+    if (!o.isMesh) return;
+    // the packs are quantized (16-bit, normalized), so unpack to floats before baking the transform in
+    const g = new THREE.BufferGeometry();
+    for (const n of ['position', 'normal', 'uv']) {
+      const at = o.geometry.attributes[n]; if (!at) continue;
+      const f = new Float32Array(at.count * at.itemSize), get = ['getX', 'getY', 'getZ', 'getW'];
+      for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) f[i * at.itemSize + k] = at[get[k]](i);
+      g.setAttribute(n, new THREE.BufferAttribute(f, at.itemSize));
+    }
+    if (o.geometry.index) g.setIndex(o.geometry.index.clone());
+    g.applyMatrix4(o.matrixWorld);
+    g.computeBoundingBox(); bb.union(g.boundingBox);
+    const m = o.material; if (!byMat.has(m)) byMat.set(m, []); byMat.get(m).push(g);
+  });
+  const size = bb.getSize(new THREE.Vector3()), k = height / size.y;
+  const parts = [];
+  for (const [m, gs] of byMat) {
+    let g = gs.length > 1 ? mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)) : gs[0];
+    if (!g) continue;
+    g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2).scale(k, k, k);
+    if (!m.userData.night) {   // moonlit, not sunlit: darker and a little blue
+      m.userData.night = true; m.color.multiplyScalar(0.55).lerp(new THREE.Color(0x30405a), 0.12);
+      m.side = THREE.DoubleSide; if (m.map && (m.transparent || m.alphaTest)) { m.alphaTest = 0.45; m.transparent = false; }
+      m.onBeforeCompile = jungleFog;
+    }
+    parts.push({ g, m });
+  }
+  return parts;
+}
+// the jungle takes half as much fog as everything else, so it stands out as a black wall of trees against the sky
+function jungleFog(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+    float fogD = fogDensity * 0.5 * vFogDepth;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-fogD * fogD));
+  #endif`);
+}
+function plantInstances(parts, list) {   // list of [x, z, yaw, scale, tilt]
+  if (!list.length) return;
+  for (const { g, m } of parts) {
+    const im = new THREE.InstancedMesh(g, m, list.length), mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), vv = new THREE.Vector3(), ss = new THREE.Vector3();
+    list.forEach(([x, z, yaw, s, tilt = 0], i) => { mm.compose(vv.set(x, -0.05, z), qq.setFromEuler(ee.set(tilt, yaw, tilt * 0.4, 'YXZ')), ss.setScalar(s)); im.setMatrixAt(i, mm); });
+    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.noCull = true; scene.add(im);
+  }
+}
+function buildJungle(XM, X0, X1) {
+  const many = { low: 0.3, medium: 0.7, high: 1 }[GFX];
+  const n = k => Math.max(1, Math.round(k * many));
+  const zBack = cz(0) - S / 2, zBeach = cz(31) - S / 2;
+  Promise.all([loadProp('o_tropical'), loadProp('o_jungletree')]).then(([trop, tree]) => {
+    let root = trop.scene; while (root.children.length === 1 && !root.children[0].isMesh) root = root.children[0];
+    const node = name => root.children.find(c => c.name.includes(name));
+    const K = {
+      tree: plantKit(tree.scene, 18),
+      palms: ['Palm_B081', 'Palm_B082', 'Palm_B083'].map(p => plantKit(node(p), 9)),
+      banana: ['Banana_B091', 'Banana_B092'].map(p => plantKit(node(p), 3.6)),
+      monstera: ['Monstera_B072', 'Monstera_B071', 'Monstera_B073'].map(p => plantKit(node(p), 2.4)),
+      fern: ['Fern_B0532', 'Fern_B0512', 'Fern_B052', 'Fern_B053'].map(p => plantKit(node(p), 1.1)),
+    };
+    const L = { tree: [[]], palms: [[], [], []], banana: [[], []], monstera: [[], [], []], fern: [[], [], [], []] };
+    const put = (kind, x, z, s, tilt = 0) => { const l = L[kind]; (Array.isArray(l[0]) ? l[(Math.random() * l.length) | 0] : l).push([x, z, rnd(0, 6.28), s, tilt]); };
+    const zone = (x0, x1, z0, z1, counts) => { for (const [kind, k, s0, s1] of counts) for (let i = 0; i < n(k); i++) put(kind, rnd(x0, x1), rnd(z0, z1), rnd(s0, s1)); };
+    // behind the house: a wall of giant trees and palms rising over the roofs
+    // (the house is 60 m deep, so only real giants show over its roofs from the beach)
+    zone(X0 - 10, X1 + 10, zBack - 12, zBack - 1, [['tree', 14, 2.7, 3.3], ['palms', 10, 1.6, 2.2]]);
+    zone(X0 - 45, X1 + 45, zBack - 50, zBack - 14, [['tree', 12, 0.9, 1.4], ['palms', 14, 1.1, 1.7]]);
+    // either side of the estate, right up to the hedges
+    for (const [a, b] of [[X0 - 50, X0 - 2], [X1 + 2, X1 + 50]]) {
+      zone(a, b, zBack - 4, zBeach - 1, [['tree', 9, 0.8, 1.2], ['palms', 12, 0.9, 1.4], ['banana', 16, 0.8, 1.4], ['monstera', 18, 0.9, 1.6], ['fern', 30, 1, 1.8]]);
+    }
+    // the jungle edge along the top of the beach, out past both ends of the map
+    for (const [a, b] of [[X0 - 120, X0 + 2 * S], [X1 - 2 * S, X1 + 120]]) {
+      zone(a, b, zBeach - 6, zBeach + 1.5, [['palms', 14, 0.9, 1.5], ['banana', 12, 0.8, 1.3], ['monstera', 14, 1, 1.6], ['fern', 18, 1, 1.7]]);
+    }
+    // palms on the beach, leaning out to sea; a few you have to walk round
+    for (const [c, r] of [[4, 32], [8, 31], [17, 32], [22, 31], [26, 32], [15, 31]]) {
+      const x = cx(c) + rnd(-0.6, 0.6), z = cz(r) + rnd(-0.5, 0.5);
+      L.palms[(Math.random() * 3) | 0].push([x, z, rnd(2.6, 3.6), rnd(1.0, 1.3), rnd(0.1, 0.22)]);
+      addFootprint(x - 0.3, x + 0.3, z - 0.3, z + 0.3);
+    }
+    for (let i = 0; i < n(14); i++) put('palms', rnd(X0 - 110, X1 + 110), rnd(zBeach + 1, cz(33)), rnd(0.9, 1.4), 0.15);
+    // the lawn going wild: ferns and monstera creeping in along the hedges, the fence and the walls
+    for (let r = HOUSE_ROW + 1; r < 30; r++) for (const c of [1, 2, 28, 29]) if (Math.random() < 0.8 * many + 0.2) put(Math.random() < 0.7 ? 'fern' : 'monstera', cx(c) + rnd(-0.9, 0.9), cz(r) + rnd(-0.9, 0.9), rnd(0.9, 1.5));
+    for (let c = 1; c < COLS - 1; c++) {
+      if (c >= 9 && c <= 15) continue;   // keep the drive and the gate clear
+      if (Math.random() < 0.7 * many + 0.2) put('fern', cx(c) + rnd(-1, 1), cz(29) + rnd(0.2, 0.9), rnd(0.8, 1.4));
+      if (c !== 3 && c !== 27 && Math.random() < 0.5 * many) put(Math.random() < 0.6 ? 'fern' : 'monstera', cx(c) + rnd(-1, 1), cz(HOUSE_ROW + 1) - 0.6, rnd(0.7, 1.2));
+    }
+    plantInstances(K.tree, L.tree[0]);
+    for (const kind of ['palms', 'banana', 'monstera', 'fern']) K[kind].forEach((parts, i) => plantInstances(parts, L[kind][i]));
+  }).catch(err => console.warn('jungle failed', err));
+}
+
+const FOG_IN = new THREE.Color(0x0b0908), FOG_OUT = new THREE.Color(0x182030), BG_IN = new THREE.Color(0x020202), BG_OUT = new THREE.Color(0x182030);
 let stormFlash = 0;
 function updateOutdoors(dt) {
   const o = P.f === 0 && !P.hidden ? clamp((P.pos.z - FRONT_Z + S) / S, 0, 1) : 0;
@@ -889,6 +1008,15 @@ function updateOutdoors(dt) {
   outdoor.warm.emissiveIntensity = 0.75 + Math.sin(time * 3.1) * 0.08 + Math.sin(time * 11.7) * 0.06;
   outdoor.red.emissiveIntensity = 0.6 + Math.sin(time * 1.3) * 0.25 + (Math.random() < 0.03 ? -0.5 : 0);
   for (const m of outdoor.mist) m.s.position.x = m.x + Math.sin(time * 0.05 + m.ph) * 3;
+  // the sea heaves, the surf washes up the sand, the boat knocks against the jetty
+  const sea = outdoor.sea;
+  if (sea && o > 0.01 && (sea.t += dt) > (GFX === 'low' ? 0.066 : 0.033)) {
+    const p = sea.geo.attributes.position.array, b = sea.base, tt = time;
+    for (let i = 0; i < p.length; i += 3) { const x = b[i], z = b[i + 2]; p[i + 1] = b[i + 1] + Math.sin(x * 0.11 + tt * 0.9) * 0.12 + Math.sin(z * 0.23 - tt * 1.3 + x * 0.05) * 0.09; }
+    sea.geo.attributes.position.needsUpdate = true; sea.geo.computeVertexNormals(); sea.t = 0;
+  }
+  if (outdoor.foam) outdoor.foam.material.opacity = 0.03 + Math.max(0, Math.sin(time * 0.8)) * 0.1;
+  if (outdoor.boat) { outdoor.boat.position.y = -0.18 + Math.sin(time * 1.1) * 0.07; outdoor.boat.rotation.z = Math.sin(time * 0.9) * 0.04; outdoor.boat.rotation.x = Math.sin(time * 0.7 + 1) * 0.025; }
   // the figure in the window: there when you glance, gone when you stare
   const fg = outdoor.figure;
   if (fg && fg.spots.length) {
@@ -932,9 +1060,9 @@ function updateOutdoors(dt) {
     }
   }
   if (state !== 'playing') return;
-  // step inside and the doors slam shut behind you; once they're open again, run for the street
+  // step inside and the doors slam shut behind you; once they're open again, run for the boat
   if (!front.trapped && P.f === 0 && P.pos.z < exitDoor.z - 1.2) slamFront();
-  if (front.escaped && P.f === 0 && P.pos.z > cz(31) - S / 2) win();
+  if (front.escaped && P.f === 0 && P.pos.z > cz(37)) win();   // back down the jetty to the boat
 }
 
 function slamFront(quiet = false) {
@@ -956,8 +1084,8 @@ function openFront() {
   exitDoor.locks.forEach(([a, b]) => { scene.remove(a); scene.remove(b); });
   sound.locked(); setTimeout(() => sound.bigDoor(), 300);
   makeNoise(exitDoor.x, exitDoor.z, 40, 'door', 0);   // she heard that
-  $('objective').textContent = '◆ RUN! Through the gate, to the street';
-  toast('The doors groan open. RUN! Out through the gate, to the street!', 4);
+  $('objective').textContent = '◆ RUN! Through the gate, down to the boat';
+  toast('The doors groan open. RUN! Out through the gate and down the jetty to the boat!', 4);
 }
 
 function buildGrandChandelier() {
@@ -1675,7 +1803,7 @@ function stairBoxes(f, r, c) {
 function cellBoxes(f, r, c) {
   if (stairAt(r, c)) return stairBoxes(f, r, c);
   const t = ch(f, r, c), x = cx(c), z = cz(r), h = S / 2;
-  if (t === '#' || t === 'E' || t === 'H' || t === 'B') return [[x - h, x + h, z - h, z + h]];
+  if (t === '#' || t === 'E' || t === 'H' || t === 'B' || t === 'J' || t === '%') return [[x - h, x + h, z - h, z + h]];
   if (t === 'e') return [[x - h, x - 1.0, z - h, z + h], [x + 1.0, x + h, z - h, z + h]];   // the open doorway: just the jambs
   if (t === '|') return [[x - h, x + h, z - 0.14, z + 0.14]];                                  // iron railings
   if (t === 'Z') return [[x - 1.55, x + 1.55, z - h, z + 0.55]];                                 // the corner tower
@@ -1710,7 +1838,7 @@ function resolve(pos, rad, f) {
 function blocksSight(f, r, c) {
   if (stairAt(r, c)) return false;
   const t = ch(f, r, c);
-  if (t === '#' || t === 'E' || t === 'W' || t === 'H' || t === 'Z') return true;
+  if (t === '#' || t === 'E' || t === 'W' || t === 'H' || t === 'Z' || t === 'J') return true;
   if (t === 'D') return !doors.get(key(f, r, c)).open;
   return false;
 }
@@ -1727,7 +1855,7 @@ function los(f, ax, az, bx, bz) {
 function ladyPassable(f, r, c) {
   if (safeDoor && safeDoor.barred && safeDoor.f === f && safeDoor.r === r && safeDoor.c === c) return false;   // bolted from inside
   const t = ch(f, r, c);
-  if (t === '#' || t === 'W' || t === 'E' || t === 'H' || t === '|' || t === 'B' || t === 'Z') return false;
+  if (t === '#' || t === 'W' || t === 'E' || t === 'H' || t === '|' || t === 'B' || t === 'Z' || t === 'J' || t === '%') return false;
   if ((t === 'e' || OUTDOOR.includes(t)) && !front.escaped) return false;   // she stays in the house until the doors are open again
   if (f > 0 && stairAt(r, c)) return false;
   return true;
@@ -2033,7 +2161,7 @@ function startGame(mode) {
     P.pos.set(cx(foyerStart[2]), 0, cz(foyerStart[1])); P.yaw = Math.PI; slamFront(true);
   }
   if (mode === 'story') { beginStory(save.storyCh || 1); return; }
-  toast('Your car died at the gate of the old Ashgrove house. The front doors are open…', 5);
+  toast('The boatman left you on the jetty and rowed off into the dark. Up the beach, the old Ashgrove house waits, its doors open…', 6);
   setTimeout(() => state === 'playing' && sound.hum(), 4000);
 }
 $('startBtn').addEventListener('click', () => startGame('endless'));
@@ -2231,7 +2359,7 @@ function solidAt(f, x, z, y) {
   if (stairAt(r, c)) return false;
   const t = ch(f, r, c), boxes = cellBoxes(f, r, c);
   if (!boxes.length) return false;
-  const h = '#EDeHZ'.includes(t) ? 99 : t === 'W' ? 2.3 : t === '|' ? 1.9 : 1.1;
+  const h = '#EDeHZJ'.includes(t) ? 99 : t === 'W' ? 2.3 : t === '|' ? 1.9 : 1.1;
   if (y - fy(f) > h) return false;
   return boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
 }
@@ -3169,7 +3297,7 @@ function updatePlayer(dt) {
   const k = key(P.f, r, c);
   if (k !== P.cell) {
     P.cell = k;
-    if (cell === 'x') { sound.creak(P.crouch ? 0.2 : 0.5); makeNoise(P.pos.x, P.pos.z, P.crouch ? 4 : 10); }
+    if (cell === 'x' || cell === '=') { sound.creak(P.crouch ? 0.2 : 0.5); makeNoise(P.pos.x, P.pos.z, P.crouch ? 4 : 10); }
     if (cell === 'g') { sound.crunch(P.crouch ? 0.15 : 0.45); makeNoise(P.pos.x, P.pos.z, P.crouch ? 3 : 9); }
     if (cell === 'w') { sound.splash(P.crouch ? 0.1 : 0.35); makeNoise(P.pos.x, P.pos.z, P.crouch ? 2 : 7); }
   } else if (cell === 'g' && moved > 0 && Math.random() < dt * (P.crouch ? 0.6 : 3)) {
@@ -3429,7 +3557,7 @@ function exploreAround() {
   }
 }
 
-const MM_COL = { ',': '#1e2a1a', ':': '#4a4438', '-': '#38383a', '~': '#1c1c20', '|': '#70707a', G: '#9a7a40', H: '#14301a', B: '#8a3a20', Z: '#5a1c18', e: '#6b4a2e', '#': '#5a1c18', W: '#2c4a66', T: '#4a3020', p: '#4a2a55', r: '#9a7a2a', m: '#a0507a', c: '#5a4220', a: '#7a8088', j: '#2a2a2a' };
+const MM_COL = { s: '#6a6048', '=': '#5a3c22', '%': '#0c1a24', J: '#0e2412', ',': '#1e2a1a', ':': '#4a4438', '-': '#38383a', '~': '#1c1c20', '|': '#70707a', G: '#9a7a40', H: '#14301a', B: '#8a3a20', Z: '#5a1c18', e: '#6b4a2e', '#': '#5a1c18', W: '#2c4a66', T: '#4a3020', p: '#4a2a55', r: '#9a7a2a', m: '#a0507a', c: '#5a4220', a: '#7a8088', j: '#2a2a2a' };
 function drawMinimap() {
   if (mm.classList.contains('off')) return;
   const k = MM_CELL, f = P.hidden ? P.hidden.w.f : P.f, ex = explored[f];
@@ -3553,8 +3681,8 @@ function loop() {
     deadT += dt;
     camera.position.x += (Math.random() - 0.5) * 0.04; camera.position.y += (Math.random() - 0.5) * 0.04;
   } else if (state === 'won') {
-    // backing away down the street, turning to look up at the house one last time
-    P.pos.z = Math.min(P.pos.z + dt * 0.7, cz(33));
+    // drifting out on the boat, looking back at the island one last time
+    P.pos.z = Math.min(P.pos.z + dt * 1.1, cz(39) + 16);
     camera.position.set(P.pos.x, 1.6, P.pos.z);
     const dy = ((0 - P.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     P.yaw += dy * dt * 1.5; P.pitch += (0.14 - P.pitch) * dt;
