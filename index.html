@@ -76,6 +76,18 @@
   #hintBox.danger #hintText { color: var(--blood); }
   #hintBox.danger #hintArrow { color: var(--blood); text-shadow: 0 0 18px rgba(220,40,30,.8); }
   .btnRow { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  #board h2 { font-family: var(--display); font-weight: 400; font-size: clamp(40px, 9vw, 80px); margin: 0; color: var(--gold-light); letter-spacing: 2px; text-shadow: 0 2px 0 #000, 0 0 30px rgba(0,0,0,.8); }
+  #board { justify-content: flex-start; padding-top: 30px; gap: 12px; }
+  #boardList { width: min(560px, 92vw); margin: 6px 0 10px; }
+  .boardRow { display: grid; grid-template-columns: 3em 1fr 5em 4em; gap: 10px; padding: 7px 12px; border-bottom: 1px solid rgba(184,146,90,.25); font-size: 18px; color: var(--parchment); }
+  .boardRow span:first-child { color: var(--gold); }
+  .boardRow.me { background: rgba(143,29,27,.35); }
+  .boardMsg { text-align: center; padding: 18px; opacity: .8; }
+  .boardTab.on { background: rgba(184,146,90,.85); color: var(--ink); }
+  #boardTitle, #submitLabel, #submitMsg { font-size: 16px; opacity: .9; }
+  #submitBox { margin: 4px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #submitBox.hidden { display: none; }
+  #nameInput { font: inherit; font-size: 19px; padding: 10px 14px; width: 12em; background: rgba(0,0,0,.6); color: var(--parchment); border: 1px solid var(--gold); }
   #store { overflow-y: auto; justify-content: flex-start; padding-top: 30px; }
   #store h2 { font-family: var(--display); font-weight: 400; font-size: clamp(40px, 9vw, 80px); margin: 0; color: var(--gold-light); }
   #storeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; width: min(940px, 100%); margin: 6px 0 22px; }
@@ -284,9 +296,9 @@
     <b>HINT</b><span>see where she is (1 free per game)</span>
     <b>JOURNAL</b><span>letters and pages you have found</span>
   </div>
-  <div class="btnRow"><button id="storyBtn">Story mode</button><button id="startBtn" class="alt">Endless mode</button></div>
+  <div class="btnRow"><button id="storyBtn">Story mode</button><button id="startBtn" class="alt">Endless mode</button><button id="dailyBtn" class="alt" title="Same house, same keys for everyone today">Daily challenge</button></div>
   <a href="#" id="restartStory" class="small hidden">Restart the story from Chapter I</a>
-  <div class="btnRow" style="margin-top:12px"><button class="soundBtn alt">🔊 Sound on</button><button class="voiceBtn alt">🗣 Voices on</button><button class="gfxBtn alt">⚙ Graphics</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button></div>
+  <div class="btnRow" style="margin-top:12px"><button class="soundBtn alt">🔊 Sound on</button><button class="voiceBtn alt">🗣 Voices on</button><button class="gfxBtn alt">⚙ Graphics</button><button class="storeBtn alt" data-from="start">Store · 🪙 <span class="coinCount">0</span></button><button class="boardBtn alt" data-from="start">🏆 Leaderboard</button></div>
   <div class="small">Headphones strongly recommended 🎧</div>
   <div class="small credit">Ghost model: <a href="https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd" target="_blank" rel="noopener">“Terrifying Hooded Horror Woman”</a> by PurplePoint, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>
   <div class="small credit">Furniture, props and creatures: 46 CC BY 4.0 models from Sketchfab by kbangart, tiiatuulia, RenendStudio, bitgem, Wevensson, rukh3d, Lightningx, Vyacheslav_SD, MaX3Dd, asin10009, aamoreland87, .arthur, tamaldequezo, bloodtea, smaugthedeceiver, mervemacit, zekaarts, mookan, IZaRTaX, padmadev20051, AllanJayBranscombe, emmashanks, glowbox3d, Rickerson.Martines.Aparecido, DarrenMcnerney3D, Muko_Art, KarolinaRenkiewicz, ASanches, iamlookingforthebathroom, malgorzatariot, BeardenInc, LasquetiSpice, THEKICK34, lpfeffer, Ro_mulus, ahmagh2e, donnichols, mozzarellaARC, kirsula228, oneironauticus, Tardis121, lonnieh and JJORIS · Paintings: Goya, Fuseli and Böcklin (public domain) · Textures: Poly Haven (CC0) · Voices: ElevenLabs</div>
@@ -307,7 +319,12 @@
 <div id="won" class="screen hidden">
   <h2>You escaped</h2>
   <p class="story">The cold night air has never felt so good. Escape time: <span id="wonTime">0:00</span>. You earned <b>🪙 <span id="wonCoins">0</span></b> coins.<br>Behind you, a door slowly creaks shut…</p>
-  <div class="btnRow"><button class="retry">Play again</button><button class="storeBtn alt" data-from="won">Store · 🪙 <span class="coinCount">0</span></button></div>
+  <div id="submitBox" class="hidden">
+    <div class="small" id="submitLabel"></div>
+    <div class="btnRow"><input id="nameInput" maxlength="16" placeholder="Your name" autocomplete="nickname"><button id="submitBtn">Submit</button></div>
+    <div class="small" id="submitMsg"></div>
+  </div>
+  <div class="btnRow"><button class="retry">Play again</button><button class="storeBtn alt" data-from="won">Store · 🪙 <span class="coinCount">0</span></button><button class="boardBtn alt" data-from="won">🏆 Leaderboard</button></div>
 </div>
 
 <script type="module" src="js/main.js"></script>
@@ -335,6 +352,14 @@
   <p class="story chapText" id="endText"></p>
   <p class="small" id="endFound"></p>
   <div class="btnRow"><button class="retry">Play again</button><button class="storeBtn alt" data-from="ending">Store · 🪙 <span class="coinCount">0</span></button></div>
+</div>
+
+<div id="board" class="screen hidden">
+  <h2>Leaderboard</h2>
+  <div class="btnRow"><button class="boardTab alt" data-tab="daily">Today's daily</button><button class="boardTab alt" data-tab="endless">Endless · all time</button></div>
+  <div class="small" id="boardTitle"></div>
+  <div id="boardList"></div>
+  <button id="boardBack">Back</button>
 </div>
 
 <div id="store" class="screen hidden">

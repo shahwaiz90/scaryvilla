@@ -119,3 +119,11 @@ Then open http://localhost:8770. `serve.py` is a tiny static server with caching
 - Ghost model: [“Terrifying Hooded Horror Woman”](https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 To use a different model, replace the `.glb` in `assets/` and update `LADY_MODEL` in `js/main.js`. The game scales it to about 1.9 m and plays its first animation clip. Only use models whose licence allows it, and credit the author.
+
+## Daily challenge and leaderboard
+
+- **Daily challenge**: today's UTC date seeds where the three keys are, so everyone plays the same house that day. Store items are switched off for it.
+- **Leaderboard** (Supabase): one table and two checked functions, all prefixed `haunted_mansion_`, so it can share a project with other apps.
+  1. Run [`supabase/leaderboard.sql`](supabase/leaderboard.sql) once in the Supabase SQL Editor.
+  2. Put the project URL and the public **anon** key in [`js/config.js`](js/config.js). The anon key is public by design; never put the `service_role` key there.
+  The board stays hidden until both are filled in. Scores under a minute, odd names and more than one score a minute per device are refused by the database.

@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PROP_MODELS, PROPS, PAINTINGS } from './props.js';
 import { CHAPTERS, STEPS, ITEMS, ENDINGS } from './story.js';
 import { Voices, CHATTER, REACT, MEMORIES } from './voices.js';
+import * as LB from './leaderboard.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -142,8 +143,12 @@ const KEYS_NEEDED = 3;
 keyCands.sort(() => Math.random() - 0.5);
 keyCands.splice(0, keyCands.length, ...keyCands.filter(k => k[0] !== CRYPT));   // keys stay in the house
 // make sure at least one key is on each floor
-const keyCells = [keyCands.find(k => k[0] === 0), keyCands.find(k => k[0] === 1)];
-for (const k of keyCands) if (keyCells.length < KEYS_NEEDED && !keyCells.includes(k)) keyCells.push(k);
+function pickKeys(cands) {   // one key on each floor, the third anywhere
+  const out = [cands.find(k => k[0] === 0), cands.find(k => k[0] === 1)];
+  for (const k of cands) if (out.length < KEYS_NEEDED && !out.includes(k)) out.push(k);
+  return out;
+}
+const keyCells = pickKeys(keyCands);
 
 // ============================================================ stairs
 // Stair runs are drawn on the ground floor; the upper floor has 'o' (open stairwell) above them.
@@ -1870,7 +1875,7 @@ function makeProp(name, gltf, override) {
   return { holder, inner, mixer };
 }
 function placeProps() {
-  const keyset = new Set(keyCells.map(k => key(...k)));
+  const keyset = new Set(keyCands.map(k => key(...k)));   // every key spot stays clear: the daily run may use any of them
   for (const [name, f, r, c, opt = {}] of PROPS) {
     const cfg = PROP_MODELS[name];
     if (!cfg || keyset.has(key(f, r, c)) || stairAt(r, c)) continue;
@@ -1976,7 +1981,7 @@ function updateProps(dt) {
 
 // ============================================================ rugs, runners and furniture so no room feels empty
 function decorate() {
-  const keyset = new Set([...keyCells.map(k => key(...k)), ...ITEMS.map(it => key(it.where[0], it.where[1], it.where[2]))]);   // never cover keys or story items
+  const keyset = new Set([...keyCands.map(k => key(...k)), ...ITEMS.map(it => key(it.where[0], it.where[1], it.where[2]))]);   // never cover keys or story items
   const rugMats = [0, 1, 2, 3].map(i => new THREE.MeshStandardMaterial({ map: TX.rug(i), roughness: 0.95 }));
   const runnerTex = TX.runner(), runnerMat = (len) => { const t = runnerTex.clone(); t.needsUpdate = true; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, len / 1.7); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }); };
   const corridors = new Set(['main hall', 'upstairs corridor']);
@@ -2115,7 +2120,7 @@ function buildKey(f, x, z) {
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }));
   spr.scale.set(0.7, 0.7, 1); g.add(spr);
   const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), darkWood); stool.position.set(x, fy(f) + 0.14, z); stool.castShadow = true; scene.add(stool);
-  const k = { g, f, x, z, taken: false };
+  const k = { g, f, x, z, taken: false, stool };
   g.traverse(o => { o.userData = { type: 'key', k }; });
   interactables.push(g);
   keyItems.push(k);
@@ -2173,7 +2178,7 @@ function addPickup(kind, f, x, z, y = fy(f)) {
   return pk;
 }
 (() => {
-  const keyset = new Set(keyCells.map(k => key(...k)));
+  const keyset = new Set(keyCands.map(k => key(...k)));   // every key spot stays clear: the daily run may use any of them
   for (let f = 0; f < NF; f++) {
     const cands = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -2609,7 +2614,16 @@ function lockPointer() {
   if (p && p.catch) p.catch(() => {});
 }
 
+let runMode = 'endless', runSeen = 0;
+// The daily challenge: today's date seeds where the keys are, so everyone in the world searches the same house.
+function placeDailyKeys() {
+  for (const k of keyItems.splice(0)) { scene.remove(k.g, k.stool); const i = interactables.indexOf(k.g); if (i >= 0) interactables.splice(i, 1); }
+  const rand = LB.seededRandom('scaryvilla-' + LB.today());
+  pickKeys(LB.shuffled(keyCands.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]), rand)).forEach(([f, r, c]) => buildKey(f, cx(c) + (rand() - 0.5), cz(r) + (rand() - 0.5)));
+}
 function startGame(mode) {
+  runMode = mode; runSeen = 0;
+  if (mode === 'daily') placeDailyKeys();
   setTimeout(() => Promise.allSettled(Object.values(propSources)).then(warmUp), 200);   // anything that loaded since
   sound.init();
   if (sound.ctx.state === 'suspended') sound.ctx.resume();
@@ -2619,16 +2633,63 @@ function startGame(mode) {
   state = 'playing'; startTime = time;
   lockPointer();
   storm.next = 6;
-  applyLoadout();
+  if (mode !== 'daily') applyLoadout();   // the daily run is the same for everyone: no store items
   voices.prime();
   if (mode === 'story' && (save.storyCh || 1) > 1) {   // a later chapter: you're already inside, and the doors are shut
     P.pos.set(cx(foyerStart[2]), 0, cz(foyerStart[1])); P.yaw = Math.PI; slamFront(true);
   }
   if (mode === 'story') { beginStory(save.storyCh || 1); return; }
+  if (mode === 'daily') setTimeout(() => state === 'playing' && toast(`Daily challenge · ${LB.today()}. Same house, same keys, for everyone today. No store items.`, 4.5), 6500);
   toast('The boatman left you on the jetty and rowed off into the dark. Up the beach, the old Ashgrove house waits, its doors open…', 6);
   setTimeout(() => state === 'playing' && sound.hum(), 4000);
 }
 $('startBtn').addEventListener('click', () => startGame('endless'));
+$('dailyBtn').addEventListener('click', () => startGame('daily'));
+
+// ---------- the online leaderboard
+if (!save.player) { save.player = crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); persist(); }
+if (!LB.enabled) document.querySelectorAll('.boardBtn').forEach(b => b.classList.add('hidden'));
+let boardFrom = 'start', boardTab = 'daily', lastRun = null;
+const esc = t => String(t).replace(/[&<>"']/g, ch2 => `&#${ch2.charCodeAt(0)};`);
+async function renderBoard() {
+  document.querySelectorAll('.boardTab').forEach(b => b.classList.toggle('on', b.dataset.tab === boardTab));
+  $('boardTitle').textContent = boardTab === 'daily' ? `Today's daily challenge · ${LB.today()}` : 'Endless mode · all time';
+  const list = $('boardList'); list.innerHTML = '<div class="boardMsg">Asking the dead…</div>';
+  try {
+    const rows = await LB.topScores(save.player, boardTab, boardTab === 'daily' ? LB.today() : null, 20);
+    list.innerHTML = rows.length ? rows.map(r => `<div class="boardRow${r.me ? ' me' : ''}"><span>${r.rank}</span><span>${esc(r.name)}</span><span>${fmtTime(r.ms / 1000)}</span><span>👁 ${r.seen}</span></div>`).join('')
+      : `<div class="boardMsg">${boardTab === 'daily' ? 'Nobody has escaped today\'s house yet. Be the first.' : 'No escapes yet.'}</div>`;
+  } catch (e) { list.innerHTML = `<div class="boardMsg">Couldn't reach the leaderboard: ${esc(e.message)}</div>`; }
+}
+function openBoard(from, tab) {
+  boardFrom = from; if (tab) boardTab = tab;
+  ['start', 'dead', 'won', 'ending'].forEach(id => $(id).classList.add('hidden'));
+  $('board').classList.remove('hidden'); renderBoard();
+}
+document.querySelectorAll('.boardBtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openBoard(b.dataset.from); }));
+document.querySelectorAll('.boardTab').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); boardTab = b.dataset.tab; renderBoard(); }));
+$('boardBack').addEventListener('click', e => { e.stopPropagation(); $('board').classList.add('hidden'); $(boardFrom).classList.remove('hidden'); });
+function showSubmit(secs) {
+  const box = $('submitBox');
+  lastRun = { ms: secs * 1000, seen: runSeen, mode: runMode === 'daily' ? 'daily' : 'endless', day: LB.today() };
+  if (!LB.enabled || secs < 60) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  $('submitLabel').textContent = lastRun.mode === 'daily' ? `Put your time on today's daily board (she saw you ${runSeen}×)` : `Put your time on the endless board (she saw you ${runSeen}×)`;
+  $('nameInput').value = save.name || ''; $('submitBtn').disabled = false; $('submitMsg').textContent = '';
+}
+$('submitBtn').addEventListener('click', async e => {
+  e.stopPropagation();
+  const name = LB.cleanName($('nameInput').value);
+  if (name.length < 2) { $('submitMsg').textContent = 'Your name: 2 to 16 letters or digits.'; return; }
+  save.name = name; persist();
+  $('submitBtn').disabled = true; $('submitMsg').textContent = 'Carving your name…';
+  try {
+    const res = await LB.submitScore(save.player, { name, ...lastRun });
+    $('submitMsg').textContent = `You're #${res.rank} ${lastRun.mode === 'daily' ? 'today' : 'of all time'}.`;
+    setTimeout(() => openBoard('won', lastRun.mode), 1200);
+  } catch (err) { $('submitBtn').disabled = false; $('submitMsg').textContent = err.message; }
+});
+['keydown', 'keyup', 'click', 'touchstart'].forEach(ev => $('nameInput').addEventListener(ev, e => e.stopPropagation(), { passive: true }));
 $('storyBtn').addEventListener('click', () => startGame('story'));
 $('restartStory').addEventListener('click', e => { e.preventDefault(); save.storyCh = 1; persist(); startGame('story'); });
 (() => {
@@ -3472,7 +3533,7 @@ function pickWander() {
 }
 
 function startChase() {
-  L.state = 'chase';
+  L.state = 'chase'; runSeen++;
   sound.scream(0.75); sound.stinger();
   toast('RUN!', 1.5, true);
   if (Math.random() < 0.5) setTimeout(() => react('chase'), 700);
@@ -3685,6 +3746,7 @@ function win() {
   setTimeout(() => {
     $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
     $('won').classList.remove('hidden'); $('wonTime').textContent = fmtTime(time - startTime);
+    showSubmit(time - startTime);
   }, 2600);
 }
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
